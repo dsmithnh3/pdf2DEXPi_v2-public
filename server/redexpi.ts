@@ -15,7 +15,7 @@ import { report } from "./pipeline/report.ts";
 import { enrichInstruments } from "./pipeline/digitize.ts";
 import { linkLooseByLoop } from "./pipeline/instlinks.ts";
 import { describeIsa } from "./pipeline/merge.ts";
-import { applyGeometry, closeOpenEnds, computeNets, dropDuplicateRuns, fitBubbles, fitEquipment, fitSymbols, joinDrawnPipes, labelLeaders, linkByNets, nozzleLabels, placeOrphans, tagsFromText, loadVector, mergeWordTokens } from "./pipeline/vectorlayer.ts";
+import { applyGeometry, closeOpenEnds, computeNets, demoteNoteCallouts, dropDuplicateRuns, fitBubbles, fitEquipment, fitSymbols, joinDrawnPipes, labelLeaders, linkByNets, nozzleLabels, placeOrphans, tagsFromText, loadVector, mergeWordTokens } from "./pipeline/vectorlayer.ts";
 import { dropEdgeGhosts, expandTokens, setOcrOpenPoints, unlistedTags, type Token } from "./pipeline/ocr.ts";
 
 /** Old tag split (letters up to the first digit), to recognise values derived from it. */
@@ -72,12 +72,18 @@ for (const p of projects) {
     if (fitted) console.log(`${p}: ${fitted} instrument boxes set to their drawn bubble`);
     const symbols = fitSymbols(ctx, model, pages);
     if (symbols.length) console.log(`${p}: valve boxes from their printed tag to the drawn symbol: ${symbols.join("; ")}`);
+    // demote note callouts before net repair so they are not treated as piping ends
+    const noteCallouts = demoteNoteCallouts(model);
+    if (noteCallouts.length) console.log(`${p}: note callouts (not OPCs): ${noteCallouts.join(", ")}`);
     // the drawn lines settle what the runs leave out, as in a run's connect stage (same as the A/B check)
     const dupes = dropDuplicateRuns(model);
     if (dupes.length) console.log(`${p}: duplicate drawn pipes removed: ${dupes.join(", ")}`);
     const drawn = computeNets(ctx, model, pages);
     const fixes = drawn.size ? [...closeOpenEnds(model, drawn), ...placeOrphans(model, drawn), ...joinDrawnPipes(model, drawn), ...linkByNets(model, drawn)] : [];
     if (fixes.length) console.log(`${p}: from the drawn lines: ${fixes.join("; ")}`);
+    // demote again: closeOpenEnds may have rediscovered note boxes as OPC ends before type stuck
+    const noteCallouts2 = demoteNoteCallouts(model);
+    if (noteCallouts2.length) console.log(`${p}: note callouts re-opened: ${noteCallouts2.join(", ")}`);
     const nets = computeNets(ctx, model, pages);
     const g = applyGeometry(model, nets);
     const named = nozzleLabels(ctx, model, pages, nets);
