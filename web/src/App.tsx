@@ -15,7 +15,7 @@ export default function App() {
 
   useEffect(() => {
     refresh();
-    api.health().then(setHealth).catch(() => setError("Server niet bereikbaar — draait `npm run dev`?"));
+    api.health().then(setHealth).catch(() => setError("Server unreachable — is `npm run dev` running?"));
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
   }, [refresh]);
@@ -31,12 +31,12 @@ export default function App() {
         <div className="brand">
           <span className="logo">P&amp;ID</span>
           <span>→ DEXPI</span>
-          <span className="muted small">PDF-tekening naar DEXPI 2.0.1, tabellen en database</span>
+          <span className="muted small">PDF drawing to DEXPI 2.0.1, tables, and database</span>
         </div>
         <div className="small muted">
           {health ? (
             <>
-              model <code>{health.model}</code> · API-sleutel {health.api_key ? <span className="ok">gevonden</span> : <span className="bad">ontbreekt</span>}
+              model <code>{health.model}</code> · API key {health.api_key ? <span className="ok">found</span> : <span className="bad">missing</span>}
             </>
           ) : (
             "…"
@@ -56,8 +56,8 @@ export default function App() {
               select(p);
             }}
           />
-          <h3 className="section-title">Projecten</h3>
-          {projects.length === 0 && <p className="muted small">Nog geen projecten in output/.</p>}
+          <h3 className="section-title">Projects</h3>
+          {projects.length === 0 && <p className="muted small">No projects in output/ yet.</p>}
           <ul className="projects">
             {projects.map((p) => (
               <li key={p.project} className={p.project === selected ? "active" : ""} onClick={() => select(p.project)}>
@@ -68,7 +68,7 @@ export default function App() {
                 <div className="small muted ellipsis">{p.answer?.drawing_title ?? p.source}</div>
                 {p.answer && (
                   <div className="small muted">
-                    {p.answer.equipment_count} eq · {p.answer.instrument_count} instr · {p.answer.valve_count} kleppen · {p.answer.line_count} lijnen
+                    {p.answer.equipment_count} eq · {p.answer.instrument_count} instr · {p.answer.valve_count} valves · {p.answer.line_count} lines
                   </div>
                 )}
               </li>
@@ -80,11 +80,11 @@ export default function App() {
             <ProjectView key={selected} project={selected} onChange={refresh} />
           ) : (
             <div className="empty">
-              <h2>Kies een P&amp;ID</h2>
+              <h2>Choose a P&amp;ID</h2>
               <p className="muted">
-                Start links een run op een PDF uit <code>input/</code> of upload een nieuwe tekening. De pipeline leest de tekening in tegels met Claude,
-                controleert het resultaat, volgt de leidingen en schrijft per project naar <code>output/&lt;project&gt;/</code>: DEXPI-XML, CSV-tabellen,
-                een SQLite-database en het antwoord in de vaste vorm.
+                Start a run on the left from a PDF in <code>input/</code>, or upload a new drawing. The pipeline reads the drawing in tiles with Claude,
+                checks the result, traces the piping, and writes per project to <code>output/&lt;project&gt;/</code>: DEXPI XML, CSV tables,
+                a SQLite database, and the answer in the fixed playbook shape.
               </p>
             </div>
           )}
@@ -95,6 +95,6 @@ export default function App() {
 }
 
 export function StatusDot({ status }: { status: string }) {
-  const label = { running: "bezig", done: "klaar", failed: "mislukt", unknown: "?" }[status] ?? status;
+  const label = { running: "running", done: "done", failed: "failed", unknown: "?" }[status] ?? status;
   return <span className={`status status-${status}`}>{label}</span>;
 }

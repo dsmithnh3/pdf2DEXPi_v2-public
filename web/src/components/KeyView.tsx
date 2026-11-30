@@ -4,18 +4,18 @@ import type { KeyItem, KeyLink, KeyStatus } from "../../../server/pipeline/answe
 import type { BBox, Category } from "../../../server/types";
 
 const CATS: [Category, string][] = [
-  ["equipment", "Apparatuur"],
-  ["instrument", "Instrumenten"],
-  ["valve", "Kleppen"],
-  ["piping_component", "Leidingcomponenten"],
+  ["equipment", "Equipment"],
+  ["instrument", "Instruments"],
+  ["valve", "Valves"],
+  ["piping_component", "Piping components"],
   ["off_page", "Off-page"],
 ];
 const STATUS: Record<KeyStatus, string> = {
-  unchecked: "Nog niet gecontroleerd",
-  ok: "Klopt",
-  fixed: "Gecorrigeerd",
-  added: "Toegevoegd (ontbrak)",
-  rejected: "Staat niet op de tekening",
+  unchecked: "Not reviewed yet",
+  ok: "Correct",
+  fixed: "Corrected",
+  added: "Added (was missing)",
+  rejected: "Not on the drawing",
 };
 type Filter = "all" | "open" | "done" | "rejected";
 
@@ -109,7 +109,7 @@ export default function KeyView({ project }: { project: string }) {
   };
   const setLink = (id: string, status: KeyStatus) => update((x) => ({ ...x, links: x.links.map((l) => (l.id === id ? { ...l, status } : l)) }));
 
-  // keyboard: K = klopt, X = staat er niet, N = volgende open
+  // keyboard: K = correct, X = not on drawing, N = next open
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, select, textarea")) return;
@@ -160,14 +160,14 @@ export default function KeyView({ project }: { project: string }) {
   };
 
   if (err) return <div className="banner">{err}</div>;
-  if (key === undefined) return <p className="muted">Laden…</p>;
+  if (key === undefined) return <p className="muted">Loading…</p>;
   if (key === null)
     return (
       <div>
-        <p>Er is nog geen antwoordsleutel voor dit project.</p>
-        <p className="small muted">Een concept wordt gemaakt uit de huidige uitlezing. Daarna controleer je elk item tegen de tekening: klopt het, corrigeer het, of staat het er niet. Wat ontbreekt voeg je toe door een kader te slepen.</p>
+        <p>There is no answer key for this project yet.</p>
+        <p className="small muted">A draft is made from the current reading. Then check each item against the drawing: mark it correct, fix it, or say it is not there. Add anything missing by dragging a box.</p>
         <button className="button" onClick={() => api.draftKey(project).then(setKey).catch((e) => setErr(e.message))}>
-          Concept maken uit huidige uitlezing
+          Draft from current reading
         </button>
       </div>
     );
@@ -178,7 +178,7 @@ export default function KeyView({ project }: { project: string }) {
     const i = key.items.find((x) => x.key === k);
     return i ? i.tag ?? `${i.type || i.category} (${i.key})` : k;
   };
-  const lnk = (l: KeyLink) => ("item" in l.target ? name(l.target.item) : `leiding via ${l.target.run.slice(0, 3).map(name).join(", ")}${l.target.run.length > 3 ? " …" : ""}`);
+  const lnk = (l: KeyLink) => ("item" in l.target ? name(l.target.item) : `line via ${l.target.run.slice(0, 3).map(name).join(", ")}${l.target.run.length > 3 ? " …" : ""}`);
 
   return (
     <div className="drawing keyview">
@@ -187,7 +187,7 @@ export default function KeyView({ project }: { project: string }) {
           <select value={page} onChange={(e) => setPage(Number(e.target.value))}>
             {key.pages.map((x) => (
               <option key={x.n} value={x.n}>
-                Pagina {x.n}
+                Page {x.n}
               </option>
             ))}
           </select>
@@ -198,13 +198,13 @@ export default function KeyView({ project }: { project: string }) {
             {label}
           </label>
         ))}
-        <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter op status">
-          <option value="all">Alle items</option>
-          <option value="open">Nog te controleren</option>
-          <option value="done">Gecontroleerd</option>
-          <option value="rejected">Afgewezen</option>
+        <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter by status">
+          <option value="all">All items</option>
+          <option value="open">Still to review</option>
+          <option value="done">Reviewed</option>
+          <option value="rejected">Rejected</option>
         </select>
-        <input className="search" placeholder="Zoek tag…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Search tag…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="row">
           <button onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
           <span className="small muted">{Math.round(zoom * 100)}%</span>
@@ -212,26 +212,26 @@ export default function KeyView({ project }: { project: string }) {
         </span>
       </div>
       <div className="toolbar row wrap">
-        <div className="progress" title={`${checked} van ${total} items gecontroleerd`}>
+        <div className="progress" title={`${checked} of ${total} items reviewed`}>
           <div style={{ width: `${(checked / Math.max(1, total)) * 100}%` }} />
         </div>
         <span className="small">
-          {checked} / {total} items gecontroleerd
+          {checked} / {total} items reviewed
         </span>
-        <button onClick={nextOpen}>Volgende open (N)</button>
+        <button onClick={nextOpen}>Next open (N)</button>
         <button className={mode === "add" ? "active" : ""} onClick={() => setMode(mode === "add" ? "select" : "add")}>
-          {mode === "add" ? "Sleep een kader op de tekening… (Esc)" : "+ Ontbrekend item"}
+          {mode === "add" ? "Drag a box on the drawing… (Esc)" : "+ Missing item"}
         </button>
         <button
           onClick={() => {
             const open = visible.filter((i) => i.status === "unchecked");
-            if (open.length && confirm(`${open.length} zichtbare, nog niet gecontroleerde items als "klopt" markeren?`)) update((x) => ({ ...x, items: x.items.map((i) => (open.includes(i) ? { ...i, status: "ok" } : i)) }));
+            if (open.length && confirm(`Mark ${open.length} visible, unreviewed items as “correct”?`)) update((x) => ({ ...x, items: x.items.map((i) => (open.includes(i) ? { ...i, status: "ok" } : i)) }));
           }}
         >
-          Zichtbare als klopt
+          Mark visible as correct
         </button>
-        <button onClick={() => api.score(project).then(setScore).catch((e) => setErr(e.message))}>Score huidige uitlezing</button>
-        <span className={`small ${saved === "saved" ? "muted" : ""}`}>{saved === "saved" ? "Opgeslagen" : saved === "saving" ? "Opslaan…" : "Wijzigingen…"}</span>
+        <button onClick={() => api.score(project).then(setScore).catch((e) => setErr(e.message))}>Score current reading</button>
+        <span className={`small ${saved === "saved" ? "muted" : ""}`}>{saved === "saved" ? "Saved" : saved === "saving" ? "Saving…" : "Changes…"}</span>
       </div>
 
       {score && <ScoreCard s={score} onClose={() => setScore(null)} />}
@@ -239,13 +239,13 @@ export default function KeyView({ project }: { project: string }) {
       <div className="drawing-body">
         <div className="canvas-scroll" ref={scroller}>
           <div className="canvas" style={{ width: `${zoom * 100}%`, aspectRatio: `${W} / ${H}` }}>
-            <img src={api.fileUrl(project, `pages/page-${p!.n}.preview.jpg`)} alt={`pagina ${p!.n}`} />
+            <img src={api.fileUrl(project, `pages/page-${p!.n}.preview.jpg`)} alt={`page ${p!.n}`} />
             <svg ref={svg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={`mode-${mode}`} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp}>
               {visible.map((i) => (
                 <g key={i.key} className={`kbox st-${i.status} cat-${i.category} ${sel === i.key ? "sel" : ""}`} onClick={() => clickBox(i)}>
                   <rect x={i.bbox[0]} y={i.bbox[1]} width={Math.max(8, i.bbox[2] - i.bbox[0])} height={Math.max(8, i.bbox[3] - i.bbox[1])} />
                   {i.status === "rejected" && <path d={`M${i.bbox[0]},${i.bbox[1]}L${i.bbox[2]},${i.bbox[3]}M${i.bbox[2]},${i.bbox[1]}L${i.bbox[0]},${i.bbox[3]}`} />}
-                  <title>{`${i.tag ?? "(geen tag)"} · ${i.category} · ${STATUS[i.status]}`}</title>
+                  <title>{`${i.tag ?? "(no tag)"} · ${i.category} · ${STATUS[i.status]}`}</title>
                 </g>
               ))}
               {drag && <rect className="drag" x={Math.min(drag.x0, drag.x1)} y={Math.min(drag.y0, drag.y1)} width={Math.abs(drag.x1 - drag.x0)} height={Math.abs(drag.y1 - drag.y0)} />}
@@ -257,17 +257,17 @@ export default function KeyView({ project }: { project: string }) {
           {item ? (
             <>
               <h4>
-                {item.tag ?? <span className="muted">(geen tag)</span>} <span className={`pill st-${item.status}`}>{STATUS[item.status]}</span>
+                {item.tag ?? <span className="muted">(no tag)</span>} <span className={`pill st-${item.status}`}>{STATUS[item.status]}</span>
               </h4>
               <div className="row wrap">
-                <button className="ok" onClick={() => mark("ok")} title="Sneltoets K">
-                  ✓ Klopt (K)
+                <button className="ok" onClick={() => mark("ok")} title="Shortcut K">
+                  ✓ Correct (K)
                 </button>
-                <button className="bad" onClick={() => mark("rejected")} title="Sneltoets X">
-                  ✗ Staat er niet (X)
+                <button className="bad" onClick={() => mark("rejected")} title="Shortcut X">
+                  ✗ Not on drawing (X)
                 </button>
                 {item.status !== "unchecked" && item.status !== "added" && (
-                  <button onClick={() => mark("unchecked", false)} title="Terug naar nog niet gecontroleerd">
+                  <button onClick={() => mark("unchecked", false)} title="Back to not reviewed yet">
                     ↺
                   </button>
                 )}
@@ -279,16 +279,16 @@ export default function KeyView({ project }: { project: string }) {
                       setSel(null);
                     }}
                   >
-                    Verwijderen
+                    Delete
                   </button>
                 )}
               </div>
               <label className="field">
                 Tag
-                <input value={item.tag ?? ""} placeholder="(geen tag)" onChange={(e) => edit({ tag: e.target.value || null })} />
+                <input value={item.tag ?? ""} placeholder="(no tag)" onChange={(e) => edit({ tag: e.target.value || null })} />
               </label>
               <label className="field">
-                Categorie
+                Category
                 <select value={item.category} onChange={(e) => edit({ category: e.target.value as Category })}>
                   {CATS.map(([c, l]) => (
                     <option key={c} value={c}>
@@ -302,15 +302,15 @@ export default function KeyView({ project }: { project: string }) {
                 <input value={item.type} onChange={(e) => edit({ type: e.target.value })} />
               </label>
               <label className="field">
-                DEXPI-klasse
+                DEXPI class
                 <input value={item.dexpi_class ?? ""} placeholder="—" onChange={(e) => edit({ dexpi_class: e.target.value || null })} />
               </label>
               <label className="field">
-                Notitie
+                Note
                 <input value={item.note ?? ""} onChange={(e) => setItem(item.key, { note: e.target.value || undefined })} />
               </label>
 
-              <h5>Koppelingen</h5>
+              <h5>Links</h5>
               {myLinks.length ? (
                 <ul className="links">
                   {myLinks.map((l) => (
@@ -327,10 +327,10 @@ export default function KeyView({ project }: { project: string }) {
                         )}
                       </span>
                       <span className="row">
-                        <button className="mini ok" onClick={() => setLink(l.id, l.status === "added" ? "added" : "ok")} title="Klopt">
+                        <button className="mini ok" onClick={() => setLink(l.id, l.status === "added" ? "added" : "ok")} title="Correct">
                           ✓
                         </button>
-                        <button className="mini bad" onClick={() => setLink(l.id, "rejected")} title="Klopt niet">
+                        <button className="mini bad" onClick={() => setLink(l.id, "rejected")} title="Incorrect">
                           ✗
                         </button>
                       </span>
@@ -338,25 +338,25 @@ export default function KeyView({ project }: { project: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="small muted">Geen koppelingen.</p>
+                <p className="small muted">No links.</p>
               )}
               {item.category === "instrument" && (
                 <div className="row wrap">
-                  <select value={linkKind} onChange={(e) => setLinkKind(e.target.value as KeyLink["kind"])} aria-label="Soort koppeling">
-                    <option value="measures">meet</option>
-                    <option value="actuates">stuurt aan</option>
-                    <option value="signal">signaal naar</option>
+                  <select value={linkKind} onChange={(e) => setLinkKind(e.target.value as KeyLink["kind"])} aria-label="Link kind">
+                    <option value="measures">measures</option>
+                    <option value="actuates">actuates</option>
+                    <option value="signal">signal to</option>
                   </select>
                   <button className={mode === "link" ? "active" : ""} onClick={() => setMode(mode === "link" ? "select" : "link")}>
-                    {mode === "link" ? "Klik het doel op de tekening… (Esc)" : "+ Koppeling"}
+                    {mode === "link" ? "Click the target on the drawing… (Esc)" : "+ Link"}
                   </button>
                 </div>
               )}
-              <p className="small muted">Een leiding als doel: klik een klep of component op die leiding.</p>
+              <p className="small muted">To target a line: click a valve or component on that line.</p>
             </>
           ) : (
             <p className="muted small">
-              Klik een kader, of begin met <strong>Volgende open (N)</strong>. Per item: <strong>K</strong> = klopt, <strong>X</strong> = staat niet op de tekening, of pas de velden aan. Ontbreekt er iets? Kies <strong>+ Ontbrekend item</strong> en sleep een kader.
+              Click a box, or start with <strong>Next open (N)</strong>. Per item: <strong>K</strong> = correct, <strong>X</strong> = not on the drawing, or edit the fields. Something missing? Choose <strong>+ Missing item</strong> and drag a box.
             </p>
           )}
         </aside>
@@ -370,51 +370,51 @@ function ScoreCard({ s, onClose }: { s: Score; onClose: () => void }) {
   return (
     <div className="scorecard">
       <div className="row between">
-        <strong>Score van de huidige uitlezing tegen de sleutel</strong>
+        <strong>Score of the current reading against the key</strong>
         <button className="mini" onClick={onClose}>
           ✕
         </button>
       </div>
-      {s.reviewed < 1 && <p className="small muted">Sleutel voor {pct(s.reviewed)} gecontroleerd: nog niet gecontroleerde items tellen voorlopig als goed.</p>}
+      {s.reviewed < 1 && <p className="small muted">Key reviewed for {pct(s.reviewed)}: items not reviewed yet provisionally count as correct.</p>}
       <div className="cards">
         <div className="card stat">
-          <div className="small muted">Items gevonden (recall)</div>
+          <div className="small muted">Items found (recall)</div>
           <div className="big">{pct(s.items.recall)}</div>
-          <div className="small muted">{s.items.fn} gemist</div>
+          <div className="small muted">{s.items.fn} missed</div>
         </div>
         <div className="card stat">
-          <div className="small muted">Items juist (precisie)</div>
+          <div className="small muted">Items correct (precision)</div>
           <div className="big">{pct(s.items.precision)}</div>
-          <div className="small muted">{s.items.fp} te veel</div>
+          <div className="small muted">{s.items.fp} extra</div>
         </div>
         <div className="card stat">
-          <div className="small muted">Goed gelezen</div>
+          <div className="small muted">Read correctly</div>
           <div className="big">{pct(s.attributes.tag / Math.max(1, s.attributes.matched))}</div>
-          <div className="small muted">tag; klasse {pct(s.attributes.dexpi_class / Math.max(1, s.attributes.matched))}</div>
+          <div className="small muted">tag; class {pct(s.attributes.dexpi_class / Math.max(1, s.attributes.matched))}</div>
         </div>
         <div className="card stat">
-          <div className="small muted">Koppelingen</div>
+          <div className="small muted">Links</div>
           <div className="big">{pct(s.links.f1)}</div>
           <div className="small muted">
-            {s.links.fn} gemist, {s.links.fp} te veel
+            {s.links.fn} missed, {s.links.fp} extra
           </div>
         </div>
       </div>
       {s.missed.length > 0 && (
         <details>
-          <summary>Gemist ({s.missed.length})</summary>
+          <summary>Missed ({s.missed.length})</summary>
           <p className="small">{s.missed.join("; ")}</p>
         </details>
       )}
       {s.extra.length > 0 && (
         <details>
-          <summary>Te veel ({s.extra.length})</summary>
+          <summary>Extra ({s.extra.length})</summary>
           <p className="small">{s.extra.join("; ")}</p>
         </details>
       )}
       {s.wrong.length > 0 && (
         <details>
-          <summary>Anders gelezen ({s.wrong.length})</summary>
+          <summary>Read differently ({s.wrong.length})</summary>
           <ul className="small">
             {s.wrong.map((w, k) => (
               <li key={k}>{w}</li>

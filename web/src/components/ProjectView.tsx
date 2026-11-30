@@ -8,13 +8,13 @@ import KeyView from "./KeyView";
 import OverlayView from "./OverlayView";
 import RunsView from "./RunsView";
 
-const TABS = ["Tekening", "Tabellen", "Open punten", "DEXPI", "Overlay", "Runs", "Sleutel", "Log", "Bestanden"] as const;
+const TABS = ["Drawing", "Tables", "Open points", "DEXPI", "Overlay", "Runs", "Key", "Log", "Files"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ProjectView({ project, onChange }: { project: string; onChange: () => void }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [live, setLive] = useState<RunState | null>(null);
-  const [tab, setTab] = useState<Tab>("Tekening");
+  const [tab, setTab] = useState<Tab>("Drawing");
   const [err, setErr] = useState<string | null>(null);
 
   const load = () => api.project(project).then(setD).catch((e) => setErr(e.message));
@@ -53,7 +53,7 @@ export default function ProjectView({ project, onChange }: { project: string; on
   }, [runningElsewhere]);
 
   if (err) return <div className="empty">{err}</div>;
-  if (!d) return <div className="empty muted">Laden…</div>;
+  if (!d) return <div className="empty muted">Loading…</div>;
   const run = live ?? d.run;
   const a = d.answer;
   const tb = d.model?.title_block;
@@ -66,19 +66,19 @@ export default function ProjectView({ project, onChange }: { project: string; on
             {tb?.drawing_number ?? project} <span className="muted">— {tb?.title ?? run?.source}</span>
           </h2>
           <div className="small muted">
-            output/{project} · bron <code>{run?.source}</code>
-            {run && <> · gestart {new Date(run.started_at).toLocaleString("nl-NL")}</>}
+            output/{project} · source <code>{run?.source}</code>
+            {run && <> · started {new Date(run.started_at).toLocaleString("en-US")}</>}
           </div>
         </div>
         <div className="row">
           {d.runs.length > 0 && (
             <span className="small muted">
-              run {d.runs.find((r) => r.active)?.n ?? "—"} van {d.runs.length}
+              run {d.runs.find((r) => r.active)?.n ?? "—"} of {d.runs.length}
             </span>
           )}
           {run && run.status !== "running" && (
-            <button onClick={() => setTab("Runs")} title="Lees de tekening opnieuw, met de open punten en de overlay als aanwijzingen">
-              Opnieuw draaien…
+            <button onClick={() => setTab("Runs")} title="Read the drawing again, using open points and the overlay as hints">
+              Run again…
             </button>
           )}
           {run && <StatusDot status={run.status} />}
@@ -89,28 +89,28 @@ export default function ProjectView({ project, onChange }: { project: string; on
       {run?.error && <div className="banner">{run.error}</div>}
 
       <div className="cards">
-        <Stat label="Apparatuur" value={a?.equipment_count} />
-        <Stat label="Instrumenten" value={a?.instrument_count} />
-        <Stat label="Kleppen" value={a?.valve_count} />
-        <Stat label="Leidingen" value={a?.line_count} />
-        <Stat label="Op de PDF" value={d.overlay?.vector ? pct(d.overlay.precision) : undefined} sub={d.overlay?.vector ? `leiding gevolgd ${pct(d.overlay.pipeRecall)}` : undefined} />
-        <Stat label="Audit-score" value={a ? a.confidence.toFixed(2) : run?.score?.toFixed(2)} />
-        <Stat label="Kosten" value={run ? `$${run.usage.cost_usd.toFixed(2)}` : undefined} sub={run ? `${run.usage.calls} calls` : undefined} />
+        <Stat label="Equipment" value={a?.equipment_count} />
+        <Stat label="Instruments" value={a?.instrument_count} />
+        <Stat label="Valves" value={a?.valve_count} />
+        <Stat label="Lines" value={a?.line_count} />
+        <Stat label="On the PDF" value={d.overlay?.vector ? pct(d.overlay.precision) : undefined} sub={d.overlay?.vector ? `pipe followed ${pct(d.overlay.pipeRecall)}` : undefined} />
+        <Stat label="Audit score" value={a ? a.confidence.toFixed(2) : run?.score?.toFixed(2)} />
+        <Stat label="Cost" value={run ? `$${run.usage.cost_usd.toFixed(2)}` : undefined} sub={run ? `${run.usage.calls} calls` : undefined} />
       </div>
 
       {tb && (
         <dl className="titleblock">
           {(
             [
-              ["Tekeningnummer", tb.drawing_number],
-              ["Revisie", tb.revision],
-              ["Blad", tb.sheet],
+              ["Drawing number", tb.drawing_number],
+              ["Revision", tb.revision],
+              ["Sheet", tb.sheet],
               ["Unit", tb.unit],
               ["Plant", tb.plant],
-              ["Projectnr.", tb.project_number],
-              ["Maker", tb.author],
-              ["Datum", tb.date],
-              ["Norm", d.model?.standard],
+              ["Project no.", tb.project_number],
+              ["Author", tb.author],
+              ["Date", tb.date],
+              ["Standard", d.model?.standard],
             ] as const
           ).map(([k, v]) => (
             <div key={k}>
@@ -125,16 +125,16 @@ export default function ProjectView({ project, onChange }: { project: string; on
         {TABS.map((t) => (
           <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>
             {t}
-            {t === "Open punten" && a ? <span className="badge">{a.unresolved.length}</span> : null}
+            {t === "Open points" && a ? <span className="badge">{a.unresolved.length}</span> : null}
             {t === "Runs" && d.runs.length > 1 ? <span className="badge">{d.runs.length}</span> : null}
           </button>
         ))}
       </nav>
 
       <section className="tabbody">
-        {tab === "Tekening" && (d.model ? <DrawingView project={project} model={d.model} /> : <p className="muted">Nog geen gelezen items.</p>)}
-        {tab === "Tabellen" && <TablesView project={project} ready={Boolean(d.files.find((f) => f.path.endsWith("pid.sqlite")))} />}
-        {tab === "Open punten" && (
+        {tab === "Drawing" && (d.model ? <DrawingView project={project} model={d.model} /> : <p className="muted">No items read yet.</p>)}
+        {tab === "Tables" && <TablesView project={project} ready={Boolean(d.files.find((f) => f.path.endsWith("pid.sqlite")))} />}
+        {tab === "Open points" && (
           <ul className="issues">
             {(a?.unresolved ?? d.model?.ambiguities ?? []).map((u, k) => (
               <li key={k}>
@@ -150,14 +150,14 @@ export default function ProjectView({ project, onChange }: { project: string; on
                 <a className="button" href={api.fileUrl(project, `${project}.dexpi.xml`)} download>
                   Download {project}.dexpi.xml
                 </a>{" "}
-                <span className="small muted">DEXPI 2.0.1: procesmodel (Core/Plant) plus tekeninglaag (Core/Diagram) op de posities uit de PDF.</span>
+                <span className="small muted">DEXPI 2.0.1: process model (Core/Plant) plus drawing layer (Core/Diagram) at the positions from the PDF.</span>
               </p>
               {d.files.some((f) => f.path === `${project}.dexpi.svg`) && (
                 <figure className="dexpi-preview">
-                  <a href={api.fileUrl(project, `${project}.dexpi.svg`)} target="_blank" rel="noreferrer" title="Open op ware grootte">
-                    <img src={api.fileUrl(project, `${project}.dexpi.svg`)} alt={`Tekeninglaag van ${project}.dexpi.xml`} />
+                  <a href={api.fileUrl(project, `${project}.dexpi.svg`)} target="_blank" rel="noreferrer" title="Open at full size">
+                    <img src={api.fileUrl(project, `${project}.dexpi.svg`)} alt={`Drawing layer of ${project}.dexpi.xml`} />
                   </a>
-                  <figcaption className="small muted">Tekeninglaag zoals die in het DEXPI-bestand staat (klik om te vergroten).</figcaption>
+                  <figcaption className="small muted">Drawing layer as stored in the DEXPI file (click to enlarge).</figcaption>
                 </figure>
               )}
               <div className="cards">
@@ -165,7 +165,7 @@ export default function ProjectView({ project, onChange }: { project: string; on
                   <Stat key={k} label={k.replace(/_/g, " ")} value={v} />
                 ))}
               </div>
-              <h4>Waarschuwingen ({d.dexpi.warnings.length})</h4>
+              <h4>Warnings ({d.dexpi.warnings.length})</h4>
               <ul className="issues">
                 {d.dexpi.warnings.map((w, k) => (
                   <li key={k}>{w}</li>
@@ -173,7 +173,7 @@ export default function ProjectView({ project, onChange }: { project: string; on
               </ul>
             </div>
           ) : (
-            <p className="muted">DEXPI nog niet gegenereerd.</p>
+            <p className="muted">DEXPI not generated yet.</p>
           ))}
         {tab === "Overlay" && <OverlayView project={project} overlay={d.overlay} files={d.files} />}
         {tab === "Runs" && (
@@ -188,13 +188,13 @@ export default function ProjectView({ project, onChange }: { project: string; on
             }}
           />
         )}
-        {tab === "Sleutel" && <KeyView project={project} />}
+        {tab === "Key" && <KeyView project={project} />}
         {tab === "Log" && (
           <pre className="log">
             {(run?.log ?? []).map((l) => `${l.t.slice(11, 19)}  ${l.stage.padEnd(9)} ${l.msg}`).join("\n")}
           </pre>
         )}
-        {tab === "Bestanden" && (
+        {tab === "Files" && (
           <table className="data">
             <tbody>
               {d.files.map((f) => (

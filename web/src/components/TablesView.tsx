@@ -29,7 +29,7 @@ export default function TablesView({ project, ready }: { project: string; ready:
     return r;
   }, [rows, q, sort]);
 
-  if (!ready) return <p className="muted">De tabellen verschijnen na de stap ‘Land tables & databases’.</p>;
+  if (!ready) return <p className="muted">Tables appear after the “Land tables & databases” step.</p>;
   const csv = `tables/${t}.csv`;
   return (
     <div>
@@ -43,7 +43,7 @@ export default function TablesView({ project, ready }: { project: string; ready:
       <div className="toolbar row wrap">
         <input className="search" placeholder="Filter…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="small muted">
-          {shown.length} van {rows.length} rijen
+          {shown.length} of {rows.length} rows
         </span>
         <a className="small" href={api.fileUrl(project, csv)} download>
           CSV
