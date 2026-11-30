@@ -4,15 +4,15 @@ import { api, type RunInfo } from "../api";
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? "—" : `${(x * 100).toFixed(1)}%`);
 /** one number to compare runs by: how well the drawing lies on the PDF (precision and pipe recall) */
 const fit = (r: RunInfo) => (r.overlay && r.overlay.precision !== null && r.overlay.pipeRecall !== null ? (r.overlay.precision + r.overlay.pipeRecall) / 2 : null);
-const KIND: Record<string, string> = { open_point: "open punt", missed: "getekend, niet gebruikt", invented: "niet op de tekening", note: "jouw opmerking" };
+const KIND: Record<string, string> = { open_point: "open point", missed: "drawn, unused", invented: "not on the drawing", note: "your note" };
 
 function kindOf(r: RunInfo) {
-  if (!r.rerun) return "eerste lezing";
+  if (!r.rerun) return "first reading";
   if (r.rerun.kind === "correction") {
-    const v = r.rerun.accepted === undefined ? "" : r.rerun.accepted ? " — overgenomen" : " — niet overgenomen";
-    return `correctie van run ${r.rerun.from ?? "—"}${v}`;
+    const v = r.rerun.accepted === undefined ? "" : r.rerun.accepted ? " — accepted" : " — not accepted";
+    return `correction of run ${r.rerun.from ?? "—"}${v}`;
   }
-  return `herlezing van run ${r.rerun.from ?? "—"}${r.rerun.notes.trim() ? " + opmerkingen" : ""}`;
+  return `reread of run ${r.rerun.from ?? "—"}${r.rerun.notes.trim() ? " + notes" : ""}`;
 }
 
 /** Every run of the project side by side; pick the active one, correct it, or read the drawing again. */
@@ -52,22 +52,22 @@ export default function RunsView({ project, runs, running, onChange }: { project
   return (
     <div className="runs">
       <p className="small muted">
-        Elke run wordt volledig bewaard (model, tabellen, databases, DEXPI, overlay, open punten, log) in <code>output/{project}/runs/</code>. De actieve run is wat de andere tabbladen tonen.
+        Every run is kept in full (model, tables, databases, DEXPI, overlay, open points, log) under <code>output/{project}/runs/</code>. The active run is what the other tabs show.
       </p>
       <div className="scroll-x">
         <table className="data">
           <thead>
             <tr>
               <th>run</th>
-              <th>gestart</th>
+              <th>started</th>
               <th>status</th>
-              <th className="num">op de PDF</th>
-              <th className="num">leiding gevolgd</th>
-              <th className="num">signaal gevolgd</th>
-              <th className="num">open punten</th>
-              <th className="num">app. / instr. / kleppen / leidingen</th>
-              <th className="num">kosten</th>
-              <th>soort</th>
+              <th className="num">on the PDF</th>
+              <th className="num">pipe followed</th>
+              <th className="num">signal followed</th>
+              <th className="num">open points</th>
+              <th className="num">eq. / instr. / valves / lines</th>
+              <th className="num">cost</th>
+              <th>kind</th>
               <th />
             </tr>
           </thead>
@@ -76,9 +76,9 @@ export default function RunsView({ project, runs, running, onChange }: { project
               <tr key={r.n} className={r.active ? "active-row" : ""}>
                 <td>
                   {r.n}
-                  {best?.n === r.n && <span className="badge" title="Beste overlay: gemiddelde van 'op de PDF' en 'leiding gevolgd'">beste</span>}
+                  {best?.n === r.n && <span className="badge" title="Best overlay: average of 'on the PDF' and 'pipe followed'">best</span>}
                 </td>
-                <td>{r.started_at ? new Date(r.started_at).toLocaleString("nl-NL") : "—"}</td>
+                <td>{r.started_at ? new Date(r.started_at).toLocaleString("en-US") : "—"}</td>
                 <td>
                   <span className={`status status-${r.status}`}>{r.status}</span>
                 </td>
@@ -91,7 +91,7 @@ export default function RunsView({ project, runs, running, onChange }: { project
                 <td className="small" title={r.rerun?.verdict ?? ""}>
                   {kindOf(r)}
                 </td>
-                <td>{r.active ? <strong className="small">actief</strong> : <button disabled={busy || running || r.status === "running"} onClick={() => act(() => api.activateRun(project, r.n))}>Maak actief</button>}</td>
+                <td>{r.active ? <strong className="small">active</strong> : <button disabled={busy || running || r.status === "running"} onClick={() => act(() => api.activateRun(project, r.n))}>Make active</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -99,11 +99,11 @@ export default function RunsView({ project, runs, running, onChange }: { project
       </div>
       {runs.some((r) => r.rerun?.verdict || r.rerun?.notes.trim()) && (
         <details className="small">
-          <summary>Uitkomst en opmerkingen van eerdere correcties en herlezingen</summary>
+          <summary>Outcomes and notes from earlier corrections and rereads</summary>
           <ul>
             {runs.filter((r) => r.rerun?.verdict || r.rerun?.notes.trim()).map((r) => (
               <li key={r.n}>
-                run {r.n}: {[r.rerun!.verdict, r.rerun!.notes.trim() && `opmerkingen: ${r.rerun!.notes}`].filter(Boolean).join(" · ")}
+                run {r.n}: {[r.rerun!.verdict, r.rerun!.notes.trim() && `notes: ${r.rerun!.notes}`].filter(Boolean).join(" · ")}
               </li>
             ))}
           </ul>
@@ -111,29 +111,29 @@ export default function RunsView({ project, runs, running, onChange }: { project
       )}
 
       <div className="card rerun">
-        <h4 style={{ margin: 0 }}>Verbeteren</h4>
+        <h4 style={{ margin: 0 }}>Improve</h4>
         <p className="small muted" style={{ margin: 0 }}>
-          <strong>Correctie</strong> (aanbevolen): de lezing van de actieve run blijft staan; alleen de open punten, de plekken waar de overlay afwijkt en wat je hieronder noemt worden ingezoomd opnieuw bekeken. De correctie wordt alleen actief als de tekening minstens zo goed op de PDF ligt en er niet meer open punten zijn; anders blijft de huidige run actief en staat de correctie ernaast. <strong>Volledig opnieuw lezen</strong> leest de hele tekening opnieuw (kosten als een eerste run) en kan elders slechter uitvallen.
+          <strong>Correction</strong> (recommended): keep the active run’s reading; only the open points, places where the overlay disagrees, and what you note below are looked at again in zoomed crops. The correction becomes active only if the drawing lies at least as well on the PDF and there are no more open points; otherwise the current run stays active and the correction sits beside it. <strong>Full reread</strong> reads the whole drawing again (cost like a first run) and can get worse elsewhere.
         </p>
         <label className="small muted" htmlFor="rerun-notes">
-          Jouw opmerkingen (optioneel); noem tags, dan wordt daar ook gekeken, bijvoorbeeld "45-BFV-210 is een vlinderklep met aparte terugslagklep"
+          Your notes (optional); name tags so those spots are checked too, e.g. “45-BFV-210 is a butterfly valve with a separate check valve”
         </label>
-        <textarea id="rerun-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Wat moet er beter?" />
+        <textarea id="rerun-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What should be better?" />
         <div className="row wrap between">
           <span className="small muted">
-            {points ? `Correctie bekijkt ${points.points.length} punten opnieuw${points.unplaced.length ? ` (${points.unplaced.length} open punten zonder item blijven staan)` : ""}.` : "—"}{" "}
+            {points ? `Correction will recheck ${points.points.length} points${points.unplaced.length ? ` (${points.unplaced.length} open points without an item stay as they are)` : ""}.` : "—"}{" "}
             {points && points.points.length > 0 && (
               <button className="linklike" onClick={() => setShowPoints((v) => !v)}>
-                {showPoints ? "verberg" : "bekijk"} de punten
+                {showPoints ? "hide" : "show"} the points
               </button>
             )}
           </span>
           <span className="row">
-            <button disabled={busy || running} onClick={() => act(() => api.rerun(project, notes), true)} title="De hele tekening opnieuw lezen, met de open punten en overlay als aanwijzingen">
-              Volledig opnieuw lezen
+            <button disabled={busy || running} onClick={() => act(() => api.rerun(project, notes), true)} title="Read the whole drawing again, using open points and overlay as hints">
+              Full reread
             </button>
             <button className="primary" disabled={busy || running || !points?.points.length} onClick={() => act(() => api.correct(project, notes), true)}>
-              {running ? "Er loopt al een run…" : "Correctie draaien"}
+              {running ? "A run is already in progress…" : "Run correction"}
             </button>
           </span>
         </div>

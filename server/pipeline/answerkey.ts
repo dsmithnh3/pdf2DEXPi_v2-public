@@ -7,7 +7,7 @@ import { normTag } from "./merge.ts";
 /**
  * Answer key ("sleutel"): the hand-checked truth for one drawing, kept in reference/keys/ so a new
  * run never overwrites it. A draft is made from the current model; a person then marks every item
- * as right, corrected, not on the drawing, or adds what is missing — in the app's "Sleutel" tab.
+ * as right, corrected, not on the drawing, or adds what is missing — in the app's "Key" tab.
  * scoreModel() compares any run's model with it.
  */
 

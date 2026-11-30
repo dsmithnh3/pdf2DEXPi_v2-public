@@ -26,7 +26,7 @@ export default function NewRun({ onStarted }: { onStarted: (project: string) => 
       const r = await api.upload(f);
       await load();
       setFile(r.file);
-      setMsg(`Geüpload naar input/${r.file}`);
+      setMsg(`Uploaded to input/${r.file}`);
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -52,9 +52,9 @@ export default function NewRun({ onStarted }: { onStarted: (project: string) => 
 
   return (
     <div className="card newrun">
-      <h3 className="section-title">Nieuwe run</h3>
+      <h3 className="section-title">New run</h3>
       <label>
-        Tekening (input/)
+        Drawing (input/)
         <select value={file} onChange={(e) => setFile(e.target.value)}>
           {inputs.map((i) => (
             <option key={i.file} value={i.file}>
@@ -73,14 +73,14 @@ export default function NewRun({ onStarted }: { onStarted: (project: string) => 
           if (f) upload(f);
         }}
       >
-        Sleep een PDF hierheen of klik om te uploaden
+        Drop a PDF here, or click to upload
         <input ref={upRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </div>
       <div className="grid2">
         <label>
-          Symboolnorm
+          Symbol standard
           <select value={s.standard} onChange={set("standard")}>
-            <option value="auto">Automatisch</option>
+            <option value="auto">Automatic</option>
             <option value="american">ISA / ANSI</option>
             <option value="german">DIN</option>
             <option value="iso">ISO 10628</option>
@@ -90,33 +90,33 @@ export default function NewRun({ onStarted }: { onStarted: (project: string) => 
           </select>
         </label>
         <label>
-          Controle
+          Review depth
           <select value={s.depth} onChange={set("depth")}>
-            <option value="fast">Snel — geen audit</option>
-            <option value="verified">Gecontroleerd — 1 audit</option>
-            <option value="exhaustive">Grondig — tot 4 audits</option>
+            <option value="fast">Fast — no audit</option>
+            <option value="verified">Verified — 1 audit</option>
+            <option value="exhaustive">Thorough — up to 4 audits</option>
           </select>
         </label>
         <label>
-          Leesinspanning
+          Reading effort
           <select value={s.effort} onChange={set("effort")}>
-            <option value="low">Laag (goedkoop)</option>
-            <option value="medium">Middel</option>
-            <option value="high">Hoog</option>
+            <option value="low">Low (cheaper)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
           </select>
         </label>
         <label>
           Tags
           <select value={s.tag_language} onChange={set("tag_language")}>
-            <option value="as-printed">Zoals gedrukt</option>
-            <option value="transliterate">Translitereren</option>
+            <option value="as-printed">As printed</option>
+            <option value="transliterate">Transliterate</option>
           </select>
         </label>
       </div>
       <button className="primary" disabled={!file || busy} onClick={start}>
-        {busy ? "Bezig…" : "Start pipeline"}
+        {busy ? "Working…" : "Start pipeline"}
       </button>
-      <p className="small muted">Een A2/A3-blad kost circa 25–40 model-calls; de kosten staan per run in het project.</p>
+      <p className="small muted">An A2/A3 sheet costs about 25–40 model calls; cost per run is shown in the project.</p>
       {msg && <p className="small">{msg}</p>}
     </div>
   );

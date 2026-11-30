@@ -3,10 +3,10 @@ import { api, type DrawingModel } from "../api";
 import type { Item } from "../../../server/types";
 
 const CATS = [
-  ["equipment", "Apparatuur"],
-  ["instrument", "Instrumenten"],
-  ["valve", "Kleppen"],
-  ["piping_component", "Leidingcomponenten"],
+  ["equipment", "Equipment"],
+  ["instrument", "Instruments"],
+  ["valve", "Valves"],
+  ["piping_component", "Piping components"],
   ["off_page", "Off-page"],
 ] as const;
 
@@ -36,7 +36,7 @@ export default function DrawingView({ project, model }: { project: string; model
           <select value={page} onChange={(e) => setPage(Number(e.target.value))}>
             {model.pages.map((x) => (
               <option key={x.n} value={x.n}>
-                Pagina {x.n}
+                Page {x.n}
               </option>
             ))}
           </select>
@@ -47,7 +47,7 @@ export default function DrawingView({ project, model }: { project: string; model
             {label} ({model.items.filter((i) => i.category === c && i.page === p.n).length})
           </label>
         ))}
-        <input className="search" placeholder="Zoek tag…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Search tag…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="row">
           <button onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
           <span className="small muted">{Math.round(zoom * 100)}%</span>
@@ -57,12 +57,12 @@ export default function DrawingView({ project, model }: { project: string; model
       <div className="drawing-body">
         <div className="canvas-scroll">
           <div className="canvas" style={{ width: `${zoom * 100}%`, aspectRatio: `${W} / ${H}` }}>
-            <img src={api.fileUrl(project, `pages/page-${p.n}.preview.jpg`)} alt={`pagina ${p.n}`} />
+            <img src={api.fileUrl(project, `pages/page-${p.n}.preview.jpg`)} alt={`page ${p.n}`} />
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
               {items.map((i) => (
                 <g key={i.id} className={`box cat-${i.category} ${sel?.id === i.id ? "sel" : ""} ${i.confidence < 0.7 ? "low" : ""}`} onClick={() => setSel(i)}>
                   <rect x={i.bbox[0]} y={i.bbox[1]} width={Math.max(8, i.bbox[2] - i.bbox[0])} height={Math.max(8, i.bbox[3] - i.bbox[1])} />
-                  <title>{`${i.tag ?? "(geen tag)"} · ${i.type} · ${i.confidence}`}</title>
+                  <title>{`${i.tag ?? "(no tag)"} · ${i.type} · ${i.confidence}`}</title>
                 </g>
               ))}
             </svg>
@@ -71,24 +71,24 @@ export default function DrawingView({ project, model }: { project: string; model
         <aside className="inspector">
           {sel ? (
             <>
-              <h4>{sel.tag ?? <span className="muted">(geen tag)</span>}</h4>
+              <h4>{sel.tag ?? <span className="muted">(no tag)</span>}</h4>
               <dl>
                 {(
                   [
                     ["id", sel.id],
-                    ["categorie", sel.category],
+                    ["category", sel.category],
                     ["type", sel.type],
-                    ["DEXPI-klasse", sel.dexpi_class],
-                    ["omschrijving", sel.description],
+                    ["DEXPI class", sel.dexpi_class],
+                    ["description", sel.description],
                     ["service", sel.service],
-                    ["maat", sel.size],
-                    ["leiding", lineOf(sel.id)?.line_id ?? lineOf(sel.id)?.id ?? sel.line_ref],
-                    ["aandrijving", sel.actuator],
-                    ["lus", sel.loop],
-                    ["kleur", sel.color],
-                    ["zekerheid", sel.confidence],
-                    ["gezien in", sel.sources.join(", ")],
-                    ["notitie", sel.note],
+                    ["size", sel.size],
+                    ["line", lineOf(sel.id)?.line_id ?? lineOf(sel.id)?.id ?? sel.line_ref],
+                    ["actuator", sel.actuator],
+                    ["loop", sel.loop],
+                    ["color", sel.color],
+                    ["confidence", sel.confidence],
+                    ["seen in", sel.sources.join(", ")],
+                    ["note", sel.note],
                   ] as const
                 )
                   .filter(([, v]) => v !== null && v !== undefined && v !== "")
@@ -101,7 +101,7 @@ export default function DrawingView({ project, model }: { project: string; model
               </dl>
             </>
           ) : (
-            <p className="muted small">Klik op een kader in de tekening. Gestippelde kaders hebben een zekerheid onder 0,7.</p>
+            <p className="muted small">Click a box on the drawing. Dashed boxes have confidence below 0.7.</p>
           )}
         </aside>
       </div>
