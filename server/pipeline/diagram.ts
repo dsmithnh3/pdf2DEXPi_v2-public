@@ -468,7 +468,9 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
           const shape = chooseSymbol(e.cls, it.category === "valve" ? "valve" : "inline");
           const [x0, , x1] = L.symbols[shape].bbox;
           const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          const sc = len / Math.max(x1 - x0, 1);
+          // Cap scale: when pipe nodes sit far apart, fitting the symbol to the full span makes
+          // blinds/valves into opaque slabs that wipe out the headers behind them.
+          const sc = Math.min(len / Math.max(x1 - x0, 1), it.category === "valve" ? 1.8 : 2.2);
           const rot = (u[0] ? 0 : 90) + (u[0] < 0 || u[1] < 0 ? 180 : 0);
           const sub: G[] = [...pnp(e.n1), ...pnp(e.n2), stat(use(shape, c, rot, sc))];
           if (it.tag) {

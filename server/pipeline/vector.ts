@@ -110,6 +110,17 @@ function pathPieces(d: string): { pts: [number, number][]; curve: boolean[] }[] 
   return subs;
 }
 
+/** Page size in PDF user units (pt) from a pdftocairo SVG. Newer Poppler omits the `pt` unit. */
+function svgPageSizePt(svg: string, fallback: [number, number]): [number, number] {
+  const head = /^[\s\S]*?<svg\b[^>]*>/i.exec(svg)?.[0] ?? "";
+  const w = /\swidth="([\d.]+)(?:pt|px)?"/i.exec(head);
+  const h = /\sheight="([\d.]+)(?:pt|px)?"/i.exec(head);
+  if (w && h && Number(w[1]) > 0 && Number(h[1]) > 0) return [Number(w[1]), Number(h[1])];
+  const vb = /\sviewBox="\s*([-\d.]+)\s+([-\d.]+)\s+([\d.]+)\s+([\d.]+)"/i.exec(head);
+  if (vb && Number(vb[3]) > 0 && Number(vb[4]) > 0) return [Number(vb[3]), Number(vb[4])];
+  return fallback;
+}
+
 export function extractVectorPage(pdf: string, n: number, px: [number, number]): VectorPage {
   let svg = "";
   try {
@@ -117,8 +128,7 @@ export function extractVectorPage(pdf: string, n: number, px: [number, number]):
   } catch {
     return { n, kind: "raster", scale: 1, segs: [], fills: [], words: [] };
   }
-  const head = /<svg[^>]*width="([\d.]+)pt"[^>]*height="([\d.]+)pt"/.exec(svg);
-  const wPt = head ? Number(head[1]) : px[0];
+  const [wPt] = svgPageSizePt(svg, px);
   const scale = px[0] / wPt;
   const body = svg.replace(/<defs>[\s\S]*?<\/defs>/g, "").replace(/<clipPath[\s\S]*?<\/clipPath>/g, "").replace(/<pattern[\s\S]*?<\/pattern>/g, "");
 

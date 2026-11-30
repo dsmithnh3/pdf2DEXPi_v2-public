@@ -557,8 +557,10 @@ export async function dexpi(ctx: RunContext) {
   ctx.writeText(`${ctx.state.project}.dexpi.svg`, svg);
   ctx.writeJSON("dexpi_report.json", { stats, warnings });
   try {
-    // Thicker strokes so the whole-sheet preview stays readable when scaled to a few thousand px.
-    const preview = svg.replace(/stroke-width="([\d.]+)"/g, (_m, w) => `stroke-width="${Math.max(Number(w) * 4, 1.2).toFixed(2)}"`);
+    // Thicker strokes + larger type so the whole-sheet preview stays readable at a few thousand px.
+    const preview = svg
+      .replace(/stroke-width="([\d.]+)"/g, (_m, w) => `stroke-width="${Math.max(Number(w) * 4, 1.2).toFixed(2)}"`)
+      .replace(/font-size="([\d.]+)"/g, (_m, s) => `font-size="${Math.max(Number(s) * 3.2, 4).toFixed(2)}"`);
     const png = await sharp(Buffer.from(preview)).resize({ width: 2400, withoutEnlargement: false }).png().toBuffer();
     ctx.writeText(`${ctx.state.project}.dexpi.preview.png`, png);
   } catch (e) {
