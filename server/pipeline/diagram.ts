@@ -3,23 +3,27 @@ import path from "node:path";
 import { ROOT } from "../config.ts";
 import type { BBox, DrawingModel, Item } from "../types.ts";
 import { esc } from "./xml.ts";
+import type { ArtworkShape } from "./artwork.ts";
+import { artworkShapeXml } from "./artwork.ts";
 import type { PageRouter, RouteEnd } from "./router.ts";
 import { bool, color, comps, data, dbl, enumRef, nn, obj, point, ref, str, stroke, type Node } from "./xmlnode.ts";
 
 /**
  * DEXPI 2.0.1 drawing layer (Core/Diagram) placed on the positions read from the PDF.
  *
- * - equipment: library symbol stretched into the item's box, tag label above it;
- *   nozzles on the box edge facing the neighbouring element of the run;
- * - valves/components: symbol on the box centre, turned along the run;
+ * - equipment: CAD artwork clipped from the PDF when available, else a library symbol stretched
+ *   into the item's box; tag label above it; nozzles on the box edge facing the neighbouring
+ *   element of the run;
+ * - valves/components: CAD artwork (already oriented on the sheet) when available, else a library
+ *   symbol on the box centre turned along the run;
  * - off-page connectors: in/out arrow at the box, turned along the flow;
  * - tees: a node where the branch meets the parent run;
  * - pipes: ConnectorLines between the piping nodes, orthogonal with at most one bend;
  * - instruments: ISA bubble on the box, measuring line to the sensing point, dashed signal line
  *   to the actuator of the valve they drive.
  * Coordinates: millimetres, y down, origin top-left (DEXPI 2.x). Pages are stacked vertically.
- * Symbols: reference/dexpi_symbols_2.0.1.json (DEXPI 2.0.1 reference P&ID shapes, CC BY 4.0,
- * plus FlowBite_DEXPI_v1 shapes) and two own fallbacks (generic valve, generic in-line item).
+ * Symbols: CAD artwork from the source PDF (preferred) plus reference/dexpi_symbols_2.0.1.json
+ * (DEXPI 2.0.1 reference P&ID shapes, CC BY 4.0, plus FlowBite_DEXPI_v1) and two own fallbacks.
  *
  * The same drawing is also written as SVG for the web UI.
  */
@@ -184,8 +188,14 @@ function nearestOnPath(pts: Pt[], c: Pt): Pt {
   return best;
 }
 
-export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: Map<number, PageRouter>) {
+export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: Map<number, PageRouter>, artwork?: Map<string, ArtworkShape>) {
   const L = lib();
+  // Register clipped CAD glyphs into the live symbol library (DEXPI catalogue + SVG defs).
+  if (artwork?.size) {
+    for (const a of artwork.values()) {
+      L.symbols[a.id] = { bbox: a.bbox, source: "CAD artwork from source PDF", xml: artworkShapeXml(a) };
+    }
+  }
   const notes: string[] = [];
   const MM = 25.4 / (model.dpi || 200);
   const pageOff = new Map<number, number>();
@@ -434,12 +444,17 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
 
   // ---- 5. equipment
   const groups: G[] = [];
+  let artUsed = 0;
   for (const it of model.items.filter((i) => i.category === "equipment")) {
     const r = rect(it)!;
     const cls = trace.equipment.find((e) => e.id === it.id)?.cls ?? "*";
-    const shape = chooseSymbol(cls, "equipment");
+    const art = artwork?.get(it.id);
+    const shape = art ? art.id : chooseSymbol(cls, "equipment");
+    if (art) artUsed++;
+    // CAD artwork is already sized in mm about the item centre — place at centre, no stretch.
+    const glyph = art ? use(shape, mid(r), 0, 1) : fit(shape, r);
     const g: G[] = [
-      stat(fit(shape, r)),
+      stat(glyph),
       // untagged equipment: show what it is (the TagName attribute holds an internal id)
       label("EquipmentTagNameLabel", it.tag ? text([mid(r)[0], r[1] - 0.8], it.tag, 2.0, "CenterBottom", [{ attr: "TagName", obj: it.id }]) : text([mid(r)[0], r[1] - 0.8], short(it.description ?? it.type, 22), 1.6, "CenterBottom")),
     ];
@@ -465,14 +480,25 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
           const a = nodePos.get(e.n1)!, b = nodePos.get(e.n2)!;
           const c: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
           const u = compDir.get(e.id) ?? [1, 0];
-          const shape = chooseSymbol(e.cls, it.category === "valve" ? "valve" : "inline");
-          const [x0, , x1] = L.symbols[shape].bbox;
-          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          // Cap scale: when pipe nodes sit far apart, fitting the symbol to the full span makes
-          // blinds/valves into opaque slabs that wipe out the headers behind them.
-          const sc = Math.min(len / Math.max(x1 - x0, 1), it.category === "valve" ? 1.8 : 2.2);
-          const rot = (u[0] ? 0 : 90) + (u[0] < 0 || u[1] < 0 ? 180 : 0);
-          const sub: G[] = [...pnp(e.n1), ...pnp(e.n2), stat(use(shape, c, rot, sc))];
+          const art = artwork?.get(e.id);
+          const shape = art ? art.id : chooseSymbol(e.cls, it.category === "valve" ? "valve" : "inline");
+          if (art) artUsed++;
+          // CAD artwork is already oriented on the sheet — place at the item centre with scale 1.
+          // Library symbols are sized to the pipe span and rotated along the run.
+          let glyph: El;
+          if (art) {
+            const box = rect(it);
+            glyph = use(shape, box ? mid(box) : c, 0, 1);
+          } else {
+            const [x0, , x1] = L.symbols[shape].bbox;
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            // Cap scale: when pipe nodes sit far apart, fitting the symbol to the full span makes
+            // blinds/valves into opaque slabs that wipe out the headers behind them.
+            const sc = Math.min(len / Math.max(x1 - x0, 1), it.category === "valve" ? 1.8 : 2.2);
+            const rot = (u[0] ? 0 : 90) + (u[0] < 0 || u[1] < 0 ? 180 : 0);
+            glyph = use(shape, c, rot, sc);
+          }
+          const sub: G[] = [...pnp(e.n1), ...pnp(e.n2), stat(glyph)];
           if (it.tag) {
             const lp: Pt = u[1] ? [c[0] + 2.4, c[1]] : [c[0], c[1] - 2.6];
             sub.push(label("ValveLabel", text(lp, it.tag, 1.3, u[1] ? "LeftCenter" : "CenterCenter", e.hasNumber ? [{ attr: "PipingComponentNumber", obj: e.id }] : undefined)));
@@ -654,6 +680,7 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
   for (const sl of sigLines.values()) if (!sigDrawn.has(sl.id)) loose.push(...(sigEls(sl.id) ?? []));
   if (loose.length) groups.push(stat(...loose));
   if (routes.size || routers?.size) notes.push(`${routed} of ${pipesDrawn} pipes drawn along their PDF route (${partlyRouted} of them partly: the drawn line followed as far as it goes, the rest as a knee), ${teesDrawn} tees where the drawn branch meets its run;${jumps ? ` ${jumps} pipes across a jump arrow left undrawn, as in the PDF;` : ""}${longKnees ? ` ${longKnees} long unrouted pipes drawn only where the drawn line leaves their ends;` : ""}${longMl ? ` ${longMl} long made-up measuring lines drawn only where a drawn line leaves the bubble;` : ""} ${sigDrawn.size} drawn signal lines, ${sigRouted} signals along thin drawn lines.${kneeWhy.size ? ` Not routed: ${[...kneeWhy].map(([k, v]) => `${k} ${v}`).join(", ")}.` : ""}`);
+  if (artwork?.size) notes.push(`CAD artwork used for ${artUsed} equipment/valve/component symbols (${artwork.size} clipped from the PDF).`);
 
   // ---- 8. frame and provenance
   const m = 3;
@@ -661,7 +688,7 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
   groups.push({ type: "Core/Diagram.Border", els: [{ t: "poly", pts: [[m, m], [W - m, m], [W - m, H - m], [m, H - m], [m, m]], stroke: { c: [0, 0, 0], w: 0.35 } }] });
   groups.push({
     type: "Core/Diagram.Label",
-    els: [text([m + 2, H - m - 2], `${tb.drawing_number ?? model.document} — digitised from PDF by pid-to-dexpi; positions from the source PDF; symbols DEXPI 2.0.1 reference (CC BY 4.0) / FlowBite. Draft — engineer review required.`, 1.8, "LeftBottom")],
+    els: [text([m + 2, H - m - 2], `${tb.drawing_number ?? model.document} — digitised from PDF by pid-to-dexpi; positions + CAD artwork from the source PDF; fallback symbols DEXPI 2.0.1 reference (CC BY 4.0) / FlowBite. Draft — engineer review required.`, 1.8, "LeftBottom")],
   });
 
   return { groups, W, H, usedShapes, notes, name: tb.drawing_number ?? model.document };

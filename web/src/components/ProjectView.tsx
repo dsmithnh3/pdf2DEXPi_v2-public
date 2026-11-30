@@ -164,7 +164,9 @@ export default function ProjectView({ project, onChange }: { project: string; on
                       <img src={`${api.fileUrl(project, preview.path)}?v=${preview.bytes}`} alt={`Drawing layer of ${project}.dexpi.xml`} />
                     </a>
                     <figcaption className="small muted">
-                      {isPng ? "Drawing layer preview (thicker strokes for readability; click for SVG)." : "Drawing layer as stored in the DEXPI file (click to enlarge)."}
+                      {isPng
+                        ? "Drawing layer preview — CAD artwork from the PDF where available (thicker strokes for readability; click for SVG)."
+                        : "Drawing layer as stored in the DEXPI file (click to enlarge)."}
                     </figcaption>
                   </figure>
                 );
