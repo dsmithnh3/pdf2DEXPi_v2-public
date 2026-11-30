@@ -198,6 +198,19 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
   }
   const notes: string[] = [];
   const MM = 25.4 / (model.dpi || 200);
+  const routeW = new Map((model.pipe_routes ?? []).flatMap((r) => {
+    const w = r.w;
+    return w == null ? [] : [[`${r.a}|${r.b}`, w] as const, [`${r.b}|${r.a}`, w] as const];
+  }));
+  // typical CAD pipe width when a segment has no matching route (tees, knees)
+  const typicalPipePx = (() => {
+    const ws = [...routeW.values()].sort((a, b) => a - b);
+    return ws.length ? ws[Math.floor(ws.length / 2)] : 1.57;
+  })();
+  /** Map CAD net stroke (px) → diagram mm, with a floor so hairlines stay visible. */
+  const pipeStroke = (wPx?: number) => Math.max(0.25, (wPx ?? typicalPipePx) * MM);
+  const strokeForPipe = (srcItem?: string, tgtItem?: string) =>
+    pipeStroke(srcItem && tgtItem ? routeW.get(`${srcItem}|${tgtItem}`) : undefined);
   const pageOff = new Map<number, number>();
   let y = 0, W = 0;
   for (const p of [...model.pages].sort((a, b) => a.n - b.n)) {
@@ -456,7 +469,7 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
     const g: G[] = [
       stat(glyph),
       // untagged equipment: show what it is (the TagName attribute holds an internal id)
-      label("EquipmentTagNameLabel", it.tag ? text([mid(r)[0], r[1] - 0.8], it.tag, 2.0, "CenterBottom", [{ attr: "TagName", obj: it.id }]) : text([mid(r)[0], r[1] - 0.8], short(it.description ?? it.type, 22), 1.6, "CenterBottom")),
+      label("EquipmentTagNameLabel", it.tag ? text([mid(r)[0], r[1] - 1.2], it.tag, 2.4, "CenterBottom", [{ attr: "TagName", obj: it.id }]) : text([mid(r)[0], r[1] - 1.2], short(it.description ?? it.type, 22), 1.8, "CenterBottom")),
     ];
     for (const nz of trace.nozzles.filter((n) => n.eq === it.id)) {
       if (!nodePos.has(nz.node)) nodePos.set(nz.node, [mid(r)[0], r[3]]);
@@ -464,6 +477,15 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
       g.push(rg(nz.id, pnp(nz.node), s ? [s] : []));
     }
     groups.push(rg(it.id, g));
+  }
+
+  // drawing notes demoted from false OPCs: text only, no connector arrow
+  for (const it of model.items.filter((i) => i.category === "off_page" && i.type === "drawing_note")) {
+    const r = rect(it);
+    if (!r) continue;
+    const msg = (it.description || it.tag || it.service || "").trim();
+    if (!msg) continue;
+    groups.push(stat(text(mid(r), msg, 1.8, "CenterCenter")));
   }
 
   // ---- 6. runs
@@ -500,25 +522,27 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
           }
           const sub: G[] = [...pnp(e.n1), ...pnp(e.n2), stat(glyph)];
           if (it.tag) {
-            const lp: Pt = u[1] ? [c[0] + 2.4, c[1]] : [c[0], c[1] - 2.6];
-            sub.push(label("ValveLabel", text(lp, it.tag, 1.3, u[1] ? "LeftCenter" : "CenterCenter", e.hasNumber ? [{ attr: "PipingComponentNumber", obj: e.id }] : undefined)));
+            const lp: Pt = u[1] ? [c[0] + 2.8, c[1]] : [c[0], c[1] - 3.0];
+            sub.push(label("ValveLabel", text(lp, it.tag, 1.6, u[1] ? "LeftCenter" : "CenterCenter", e.hasNumber ? [{ attr: "PipingComponentNumber", obj: e.id }] : undefined)));
           }
           g.push(rg(e.id, sub));
         } else if (e.kind === "tee") {
           g.push(rg(e.id, e.nodes.flatMap(pnp)));
         } else if (e.kind === "opc") {
           const it = items.get(e.id)!;
+          if (it.type === "drawing_note") continue;
           const p = nodePos.get(e.node)!;
           const k = l.elems.indexOf(e);
           const nb = known(l, k, k === 0 ? 1 : -1) ?? [p[0] + 1, p[1]];
           const flow: Pt = e.inlet ? [nb[0] - p[0], nb[1] - p[1]] : [p[0] - nb[0], p[1] - nb[1]];
           const rot = Math.abs(flow[0]) + Math.abs(flow[1]) > GAP ? Math.round((Math.atan2(flow[1], flow[0]) * 180) / Math.PI / 90) * 90 : 0;
           const shape = e.inlet ? "ARROW_FOR_INLET_OF_ESSENTIAL_SUBSTANCES_SHAPE" : "ARROW_FOR_OUTLET_OF_ESSENTIAL_SUBSTANCES_SHAPE";
-          let desc = [it.description, it.service].filter(Boolean).join(" — ");
-          desc = short(desc, 24);
+          const desc = [it.description, it.service].filter(Boolean).join(" — ");
+          // keep real continuation labels intact; only truncate very long free text
+          const descShown = desc.length > 48 ? short(desc, 48) : desc;
           const sub: G[] = [...pnp(e.node), stat(use(shape, p, rot, 0.45))];
-          if (it.tag) sub.push(label("OffPageConnectorNumberLabel", text([p[0], p[1] - 3.2], it.tag, 1.6, "CenterCenter", [{ attr: "PipeConnectorNumber", obj: e.id }])));
-          if (desc) sub.push(label("OffPageConnectorDescriptionLabel", text([p[0], p[1] + 3.4], desc, 1.2)));
+          if (it.tag) sub.push(label("OffPageConnectorNumberLabel", text([p[0], p[1] - 3.6], it.tag, 2.0, "CenterCenter", [{ attr: "PipeConnectorNumber", obj: e.id }])));
+          if (descShown) sub.push(label("OffPageConnectorDescriptionLabel", text([p[0], p[1] + 3.8], descShown, 1.5)));
           g.push(rg(e.id, sub));
         }
       }
@@ -526,6 +550,8 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
         const a = nodePos.get(p.src), b = nodePos.get(p.tgt);
         if (!a || !b) { notes.push(`${p.id}: an end has no position; pipe not drawn.`); continue; }
         pipesDrawn++;
+        const srcItem = nodeItem.get(p.src), tgtItem = nodeItem.get(p.tgt);
+        const sw = strokeForPipe(srcItem, tgtItem);
         const exact = routeInner(p.src, p.tgt) ?? drawnRoute(p.src, p.tgt, a, b);
         if (exact) routed++;
         // a pipe out of a jump arrow (it ends in a triangle and goes on at its label elsewhere on the
@@ -537,7 +563,7 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
           const [far, jmp] = jumpOf(p.src) ? [p.tgt, p.src] : [p.src, p.tgt];
           const ef = routeEnd(far, nodePos.get(far)!), ej = routeEnd(jmp, nodePos.get(jmp)!);
           const st = ef && ej && ef.page === ej.page && !jumpOf(far) ? routers.get(ef.page)?.stub(ef.end, ej.end) : null;
-          if (st) g.push(rg(p.id, [stat({ t: "poly", pts: st.map((q) => toMM(ef!.page, q)), stroke: { c: C_LINE, w: 0.35 } })]));
+          if (st) g.push(rg(p.id, [stat({ t: "poly", pts: st.map((q) => toMM(ef!.page, q)), stroke: { c: C_LINE, w: sw } })]));
           continue;
         }
         // no drawn line joins the ends: of the two knees take the one more on the drawn lines; a long
@@ -560,19 +586,23 @@ export function buildDiagram(model: DrawingModel, trace: DexpiTrace, routers?: M
               longKnees++;
               pipesDrawn--;
               const parts = [R.stub(ea!.end, eb!.end), R.stub(eb!.end, ea!.end)].filter((x): x is Pt[] => !!x);
-              if (parts.length) g.push(rg(p.id, parts.map((st) => stat({ t: "poly", pts: st.map((q) => toMM(ea!.page, q)), stroke: { c: C_LINE, w: 0.35 } }))));
+              if (parts.length) g.push(rg(p.id, parts.map((st) => stat({ t: "poly", pts: st.map((q) => toMM(ea!.page, q)), stroke: { c: C_LINE, w: sw } }))));
               continue;
             }
           }
         }
-        g.push(rg(p.id, [stat({ t: "conn", src: `${p.src}.pos`, tgt: `${p.tgt}.pos`, inner: inner ?? knee(a, b), stroke: { c: C_LINE, w: 0.35 } })]));
+        g.push(rg(p.id, [stat({ t: "conn", src: `${p.src}.pos`, tgt: `${p.tgt}.pos`, inner: inner ?? knee(a, b), stroke: { c: C_LINE, w: sw } })]));
       }
       const groupsOut: G[] = [];
       if (si === 0) {
         const path = segPath.get(s.id)?.[0];
         if (path?.length) {
           const [A, B] = [path[0], path[1] ?? path[0]];
-          groupsOut.push(label("PipingNetworkSystemLabel", text([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 0.8], l.label, 1.3, "CenterBottom", [{ attr: "LineNumber", obj: l.sys }])));
+          const dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy) || 1;
+          // offset one text height off the ink so the line number sits beside the pipe
+          const th = 1.8;
+          const nx = (-dy / len) * th, ny = (dx / len) * th;
+          groupsOut.push(label("PipingNetworkSystemLabel", text([(A[0] + B[0]) / 2 + nx, (A[1] + B[1]) / 2 + ny], l.label, th, "CenterCenter", [{ attr: "LineNumber", obj: l.sys }])));
         }
       }
       segGroups.push(...groupsOut, rg(s.id, g, segSensing.get(s.id) ?? []));

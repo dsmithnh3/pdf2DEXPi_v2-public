@@ -375,7 +375,7 @@ function buildOnce(model: DrawingModel, project: string, origin: string, skipBra
   // components that ended up on no line cannot be written as piping items
   const orphans = model.items.filter((i) => (i.category === "valve" || i.category === "piping_component") && !segOfItem.get(i.id));
   if (orphans.length) warnings.push(`${orphans.length} valves/components are on no traced run and are not in the DEXPI model: ${orphans.map((o) => o.tag ?? o.id).join(", ")}`);
-  const unusedOpc = model.items.filter((i) => i.category === "off_page" && !usedOpc.has(i.id));
+  const unusedOpc = model.items.filter((i) => i.category === "off_page" && i.type !== "drawing_note" && !usedOpc.has(i.id));
   if (unusedOpc.length) warnings.push(`${unusedOpc.length} off-page connectors are not at the end of a traced run: ${unusedOpc.map((o) => o.tag ?? o.id).join(", ")}`);
 
   // a run measured as a whole: sense on its segment nearest to the tap point (or the bubble), not on its first
@@ -559,10 +559,15 @@ export async function dexpi(ctx: RunContext) {
   ctx.writeText(`${ctx.state.project}.dexpi.svg`, svg);
   ctx.writeJSON("dexpi_report.json", { stats, warnings });
   try {
-    // Thicker strokes + larger type so the whole-sheet preview stays readable at a few thousand px.
-    const preview = svg
+    // Thicker connector strokes + larger type so the whole-sheet preview stays readable. Leave
+    // CAD artwork / library symbols in <defs> at source weight so valve glyphs stay thin.
+    const defsEnd = svg.indexOf("</defs>");
+    const head = defsEnd >= 0 ? svg.slice(0, defsEnd + "</defs>".length) : svg;
+    const body = defsEnd >= 0 ? svg.slice(defsEnd + "</defs>".length) : "";
+    const thickBody = body
       .replace(/stroke-width="([\d.]+)"/g, (_m, w) => `stroke-width="${Math.max(Number(w) * 4, 1.2).toFixed(2)}"`)
       .replace(/font-size="([\d.]+)"/g, (_m, s) => `font-size="${Math.max(Number(s) * 3.2, 4).toFixed(2)}"`);
+    const preview = head + thickBody;
     const png = await sharp(Buffer.from(preview)).resize({ width: 2400, withoutEnlargement: false }).png().toBuffer();
     ctx.writeText(`${ctx.state.project}.dexpi.preview.png`, png);
   } catch (e) {

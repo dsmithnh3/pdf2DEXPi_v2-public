@@ -123,6 +123,8 @@ export interface PipeRoute {
   a: string;
   b: string;
   pts: [number, number][];
+  /** CAD stroke width of the net that carries this route (page px). */
+  w?: number;
 }
 
 export interface TitleBlock {

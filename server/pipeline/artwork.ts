@@ -125,7 +125,7 @@ export function extractArtwork(ctx: RunContext, model: DrawingModel): Map<string
   const mm = 25.4 / (model.dpi || 200);
   const out = new Map<string, ArtworkShape>();
   for (const it of model.items) {
-    if (!ART_CATS.has(it.category)) continue;
+    if (!ART_CATS.has(it.category) || it.type === "drawing_note") continue;
     const vp = v.get(it.page);
     if (!vp || vp.kind !== "vector") continue;
     const art = clipItem(it, vp, mm);

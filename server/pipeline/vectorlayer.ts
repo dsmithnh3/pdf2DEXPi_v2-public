@@ -476,6 +476,8 @@ export function fitSymbols(ctx: RunContext, model: DrawingModel, pages: { n: num
  * straight side (rectangle) or by arcs (dished heads, rounded ends). An item takes the smallest
  * such outline that holds its box (or lies right next to it) and holds no other equipment and at
  * most one valve or instrument — a loop of pipes around a few valves is not an apparatus.
+ * When no closed outline is found, a partial box that shares the apparatus's drawn ink grows to the
+ * contiguous solid-ink body (same idea as the tile-only-saw-the-tag path above).
  */
 export function fitEquipment(ctx: RunContext, model: DrawingModel, pages: { n: number; W: number; H: number }[]): string[] {
   const v = loadVector(ctx, pages);
@@ -490,6 +492,8 @@ export function fitEquipment(ctx: RunContext, model: DrawingModel, pages: { n: n
     const ctr = (b: BBox): Pt => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     const inside = (p: Pt, b: BBox, m = 0) => p[0] >= b[0] - m && p[0] <= b[2] + m && p[1] >= b[1] - m && p[1] <= b[3] + m;
     const area = (b: BBox) => Math.max(1, (b[2] - b[0]) * (b[3] - b[1]));
+    const overlap = (a: BBox, b: BBox) =>
+      Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     for (const it of eqs) {
       const c = ctr(it.bbox);
       const size = Math.max(it.bbox[2] - it.bbox[0], it.bbox[3] - it.bbox[1]);
@@ -499,7 +503,7 @@ export function fitEquipment(ctx: RunContext, model: DrawingModel, pages: { n: n
           if (Math.min(w, h) < 40 || Math.max(w, h) / Math.min(w, h) > 8) return false;
           if (area(o) < 1.5 * area(it.bbox) || !inside(c, o, Math.max(20, size * 0.6))) return false;
           // the box read from the tiles mostly lies within the outline (a label sits inside or beside it)
-          const ov = Math.max(0, Math.min(o[2], it.bbox[2]) - Math.max(o[0], it.bbox[0])) * Math.max(0, Math.min(o[3], it.bbox[3]) - Math.max(o[1], it.bbox[1]));
+          const ov = overlap(o, it.bbox);
           return ov >= 0.5 * area(it.bbox) || size <= 120;
         })
         .filter((o) => {
@@ -507,16 +511,105 @@ export function fitEquipment(ctx: RunContext, model: DrawingModel, pages: { n: n
           return !others.some((x) => x.category === "equipment") && others.filter((x) => x.category === "valve" || x.category === "instrument").length <= 1;
         })
         .sort((a, b) => area(a) - area(b));
-      const o = fits[0];
+      let o = fits[0] ?? null;
+      // no closed outline: grow a partial clip to the contiguous drawn body that shares its ink
+      if (!o) {
+        const blockers = eqs.filter((x) => x !== it).map((x) => x.bbox);
+        const grown = inkBody(vp.segs, it.bbox, blockers);
+        if (grown && area(grown) >= 1.4 * area(it.bbox) && overlap(grown, it.bbox) >= 0.5 * area(it.bbox)) {
+          const others = items.filter((x) => x !== it && inside(ctr(x.bbox), grown));
+          if (!others.some((x) => x.category === "equipment")) o = grown;
+        }
+      }
       if (!o) continue;
       // a box that already covers most of the outline is right as it is
-      const ov = Math.max(0, Math.min(o[2], it.bbox[2]) - Math.max(o[0], it.bbox[0])) * Math.max(0, Math.min(o[3], it.bbox[3]) - Math.max(o[1], it.bbox[1]));
+      const ov = overlap(o, it.bbox);
       if (ov >= 0.8 * area(o)) continue;
       const was = `${Math.round(it.bbox[2] - it.bbox[0])}×${Math.round(it.bbox[3] - it.bbox[1])}`;
       it.bbox = o.map(Math.round) as BBox;
       const tagNote = "box from its drawn outline (vector layer)";
       if (!it.note?.includes(tagNote)) it.note = [it.note, tagNote].filter(Boolean).join("; ");
       notes.push(`${it.tag ?? it.id} ${was} → ${Math.round(o[2] - o[0])}×${Math.round(o[3] - o[1])} at ${o.map(Math.round).join(",")}`);
+    }
+  }
+  return notes;
+}
+
+/**
+ * Contiguous solid-ink body that overlaps a seed box. Walks out in X within the seed's Y band while
+ * column density stays high and other equipment boxes are not entered — used when the CAD drawing
+ * has no closed rectangle around a skid (screw compressors, packaged units).
+ */
+function inkBody(segs: Seg[], seed: BBox, blockers: BBox[]): BBox | null {
+  const padY = Math.max(4, 0.04 * (seed[3] - seed[1]));
+  const y0 = seed[1] - padY, y1 = seed[3] + padY;
+  const solid = segs.filter((s) => !s.dash && !s.hop && !s.curve);
+  const midY = (s: Seg) => (s.a[1] + s.b[1]) / 2;
+  const midX = (s: Seg) => (s.a[0] + s.b[0]) / 2;
+  const inBand = solid.filter((s) => midY(s) >= y0 && midY(s) <= y1);
+  if (inBand.length < 8) return null;
+  const xs = inBand.map(midX);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const bin = 12;
+  const nBins = Math.max(1, Math.ceil((xMax - xMin) / bin) + 1);
+  const counts = new Array(nBins).fill(0);
+  for (const s of inBand) counts[Math.min(nBins - 1, Math.floor((midX(s) - xMin) / bin))]++;
+  const seedLo = Math.max(0, Math.floor((seed[0] - xMin) / bin));
+  const seedHi = Math.min(nBins - 1, Math.floor((seed[2] - xMin) / bin));
+  const thr = Math.max(3, 0.25 * Math.max(...counts.slice(seedLo, seedHi + 1), 1));
+  let lo = seedLo, hi = seedHi;
+  while (lo > 0 && counts[lo - 1] >= thr) lo--;
+  while (hi + 1 < nBins && counts[hi + 1] >= thr) hi++;
+  let x0 = xMin + lo * bin, x1 = xMin + (hi + 1) * bin;
+  // trim so we do not enter another equipment box
+  for (const b of blockers) {
+    if (b[3] < y0 || b[1] > y1) continue;
+    if (b[2] <= seed[0] && b[2] > x0) x0 = b[2] + 4;
+    if (b[0] >= seed[2] && b[0] < x1) x1 = b[0] - 4;
+  }
+  if (x1 - x0 < 1.3 * (seed[2] - seed[0])) return null;
+  // Y from ink actually inside the grown X span
+  let yy0 = Infinity, yy1 = -Infinity;
+  for (const s of inBand) {
+    const mx = midX(s);
+    if (mx < x0 - 2 || mx > x1 + 2) continue;
+    yy0 = Math.min(yy0, s.a[1], s.b[1]);
+    yy1 = Math.max(yy1, s.a[1], s.b[1]);
+  }
+  if (!Number.isFinite(yy0)) return null;
+  return [Math.round(x0), Math.round(Math.min(seed[1], yy0)), Math.round(x1), Math.round(Math.max(seed[3], yy1))];
+}
+
+/** Callout text misread as an off-page connector (e.g. "SEE RELIEF PIPING SCHEMATIC"). */
+const NOTE_CALLOUT = /\b(see\b|refer\s+to\b|note\s*[:—-]|\bsee\s+(sheet|dwg|drawing|detail|relief|piping))\b/i;
+
+/**
+ * Reclassify note callouts that were digitised as off-page connectors: text-only annotations, not
+ * piping ends. Opens any run that ended on them so DEXPI stops drawing inlet/outlet arrows.
+ */
+export function demoteNoteCallouts(model: DrawingModel): string[] {
+  const notes: string[] = [];
+  const looksLikeNote = (it: Item) => {
+    if (it.category !== "off_page") return false;
+    if (it.type === "drawing_note") return true;
+    const text = [it.tag, it.description, it.service, it.type?.replace(/_/g, " ")].filter(Boolean).join(" ");
+    return NOTE_CALLOUT.test(text);
+  };
+  const demoted = new Set<string>();
+  for (const it of model.items) {
+    if (!looksLikeNote(it)) continue;
+    const fresh = it.type !== "drawing_note";
+    it.type = "drawing_note";
+    const tagNote = "drawing note (not an off-page connector)";
+    if (!it.note?.includes(tagNote)) it.note = [it.note, tagNote].filter(Boolean).join("; ");
+    demoted.add(it.id);
+    if (fresh) notes.push(it.tag ?? it.id);
+  }
+  if (!demoted.size) return notes;
+  for (const l of model.lines) {
+    for (const side of ["from", "to"] as const) {
+      const e = l[side];
+      if (e.kind === "off_page" && e.ref && demoted.has(e.ref)) l[side] = { kind: "open", ref: null, after: null };
     }
   }
   return notes;
@@ -609,7 +702,7 @@ export function computeNets(ctx: RunContext, model: DrawingModel, pages: PageIma
   for (const p of pages) {
     const vp = v.get(p.n);
     if (!vp || vp.kind !== "vector") continue;
-    const items = model.items.filter((i) => i.page === p.n && NET_CATS.has(i.category));
+    const items = model.items.filter((i) => i.page === p.n && NET_CATS.has(i.category) && i.type !== "drawing_note");
     const nets = buildNets(vp, p.W, { items, ignore: titleBlockBox(model, p, vp) });
     out.set(p.n, nets);
     ctx.writeJSON(`work/nets_p${p.n}.json`, nets.map(({ path: _p, ...n }) => n));
@@ -729,7 +822,7 @@ export function pipeWidth(nets: Net[]) {
 
 // ---------------------------------------------------------------- repair after tracing
 
-const isEnd = (c?: string) => c === "equipment" || c === "off_page";
+const isEnd = (it?: Item | null) => !!it && (it.category === "equipment" || (it.category === "off_page" && it.type !== "drawing_note"));
 const onRun = (cat?: string) => cat === "valve" || cat === "piping_component";
 
 /**
@@ -770,7 +863,7 @@ export function closeOpenEnds(model: DrawingModel, netsByPage: Map<number, Net[]
         const via = nets.find((n) => n.id === adj.get(cur!)!.get(x));
         if (!via || via.ends.length) break;
         const it = byId.get(x)!;
-        if (isEnd(it.category)) {
+        if (isEnd(it)) {
           result = { kind: it.category === "off_page" ? "off_page" : "equipment", ref: x, after: null };
           break;
         }
@@ -900,7 +993,11 @@ export function joinDrawnPipes(model: DrawingModel, netsByPage: Map<number, Net[
         const ep = (x: string): Endpoint => {
           const it = byId.get(x)!;
           if (it.category === "equipment") return { kind: "equipment", ref: x, after: null };
-          if (it.category === "off_page") return { kind: "off_page", ref: x, after: null };
+          if (it.category === "off_page") {
+            // note callouts are not piping ends; treat as open rather than inventing a connector
+            if (it.type === "drawing_note") return { kind: "open", ref: null, after: null };
+            return { kind: "off_page", ref: x, after: null };
+          }
           const r = runOf.get(x)!;
           const k = r.components.indexOf(x);
           const prev = r.components[k - 1];
@@ -1017,7 +1114,13 @@ export function placeOrphans(model: DrawingModel, netsByPage: Map<number, Net[]>
       // it, even when the parent item the net reaches suggests a neighbouring spot)
       const all = [...cands.values()];
       const stub = stubs.size === 1 ? cands.get([...stubs][0])! : null;
-      const pick = all.length === 1 ? all[0] : stub && all.every((e) => e === stub || (e.kind === "line" && e.ref === stub.ref)) ? stub : null;
+      const eqOnly = all.filter((e) => e.kind === "equipment");
+      // one clear equipment host (other candidates are neighbouring valves on the same net): hang there
+      const pick =
+        all.length === 1 ? all[0]
+        : stub && all.every((e) => e === stub || (e.kind === "line" && e.ref === stub.ref)) ? stub
+        : eqOnly.length === 1 && all.every((e) => e.kind === "equipment" || e.kind === "line") ? eqOnly[0]
+        : null;
       if (!pick) continue;
       // follow on: the component's other net leads to one more unplaced component, an end point, or nothing
       const comps = [o.id];
@@ -1029,7 +1132,7 @@ export function placeOrphans(model: DrawingModel, netsByPage: Map<number, Net[]>
         const ahead = others(next[0]).filter((x) => x !== cur);
         if (ahead.length !== 1) break;
         const it = byId.get(ahead[0]);
-        if (it?.category === "equipment" || (it?.category === "off_page" && !usedOpc.has(ahead[0]))) {
+        if (it?.category === "equipment" || (it?.category === "off_page" && it.type !== "drawing_note" && !usedOpc.has(ahead[0]))) {
           to = { kind: it.category === "off_page" ? "off_page" : "equipment", ref: ahead[0], after: null };
           if (it.category === "off_page") usedOpc.add(ahead[0]);
           break;
@@ -1170,22 +1273,62 @@ function runOfNet(n: Net, runOf: Map<string, Line>): Line | null {
  *   - - -  electrical · -·-·  software / data link · —//—  pneumatic · —x—  capillary ·
  *   thin solid  process connection (impulse line).
  * A line reaching more than four bubbles is a bus. Signals between the same ends get its id ('via').
+ * Dashed nets that never quite touch a bubble or pipe (arrowhead / short gap) are bridged to the
+ * nearest instrument or solid pipe within the same gap the page router uses for arrowheads.
  */
 export function buildSignalLines(model: DrawingModel, netsByPage: Map<number, Net[]>): SignalLine[] {
   const byId = new Map(model.items.map((i) => [i.id, i]));
   const runOf = new Map<string, Line>();
   for (const l of model.lines) for (const c of l.components) runOf.set(c, l);
+  const boxDist = (p: Pt, b: BBox) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
+  const segDist = (p: Pt, a: Pt, b: Pt) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
   const out: SignalLine[] = [];
   for (const [page, nets] of netsByPage) {
     const pw = pipeWidth(nets);
     const netById = new Map(nets.map((n) => [n.id, n]));
+    const W = model.pages.find((pg) => pg.n === page)?.px[0] ?? 5000;
+    const gap = 0.006 * W;
+    const pageItems = model.items.filter((i) => i.page === page);
     let k = 0;
     for (const n of nets) {
+      // bridge a dash that stops short of a bubble or pipe (same gap as the router)
+      if (n.dash && (!n.touches.some((t) => byId.get(t.item)?.category === "instrument") || !n.attaches.length)) {
+        for (const e of n.ends) {
+          let bestInst: { id: string; d: number } | null = null;
+          for (const it of pageItems) {
+            if (it.category !== "instrument" && it.category !== "equipment" && it.category !== "valve") continue;
+            const d = boxDist(e, it.bbox);
+            if (d > gap) continue;
+            if (!bestInst || d < bestInst.d) bestInst = { id: it.id, d };
+          }
+          if (bestInst && !n.touches.some((t) => t.item === bestInst!.id)) {
+            n.touches.push({ item: bestInst.id, at: e });
+            continue;
+          }
+          let bestPipe: { net: string; d: number; at: Pt } | null = null;
+          for (const p of nets) {
+            if (p.dash || p.id === n.id) continue;
+            for (const [a, b] of p.path) {
+              const d = segDist(e, a, b);
+              if (d > gap) continue;
+              if (!bestPipe || d < bestPipe.d) bestPipe = { net: p.id, d, at: e };
+            }
+          }
+          if (bestPipe && !n.attaches.some((a) => a.net === bestPipe!.net)) n.attaches.push({ net: bestPipe.net, at: bestPipe.at });
+        }
+      }
       const instruments = n.touches.filter((t) => byId.get(t.item)?.category === "instrument");
       const thin = !n.dash && n.w < 0.75 * pw;
-      if (!instruments.length || (!n.dash && !thin)) continue;
+      const dashUseful = n.dash && (instruments.length > 0 || n.attaches.length > 0 || n.touches.some((t) => {
+        const c = byId.get(t.item)?.category;
+        return c === "equipment" || c === "valve";
+      }));
+      if (!dashUseful && (!instruments.length || (!n.dash && !thin))) continue;
       // a single dash beside one bubble (a stub, a fragment of its symbol) is no line of its own
-      const W = model.pages.find((pg) => pg.n === page)?.px[0] ?? 5000;
       if (n.touches.length <= 1 && n.len < 0.006 * W) continue;
       // the outline of the instrument's own symbol (a shared-display square around the bubble): it
       // surrounds the one bubble it touches on three or more sides and stays within a bubble's size of it
@@ -1245,7 +1388,7 @@ export function pipeRoutes(model: DrawingModel, netsByPage: Map<number, Net[]>):
       const pts = netPath(net, ta.at, tb.at);
       if (!pts || pts.length < 2) continue;
       seen.add(key);
-      out.push({ page: l.page, a, b, pts });
+      out.push({ page: l.page, a, b, pts, w: net.w });
     }
   }
   return out;

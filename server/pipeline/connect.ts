@@ -8,7 +8,7 @@ import { enrichInstruments, type LineLabel } from "./digitize.ts";
 import { assignIds, normTag, safeId } from "./merge.ts";
 import type { Token } from "./ocr.ts";
 import { CONNECT_SCHEMA, systemPrompt } from "./prompts.ts";
-import { applyGeometry, closeOpenEnds, computeNets, drawNets, fitBubbles, fitSymbols, fitEquipment, labelLeaders, joinDrawnPipes, nozzleLabels, tagsFromText, linkByNets, netAgreement, netEvidence, placeOrphans } from "./vectorlayer.ts";
+import { applyGeometry, closeOpenEnds, computeNets, demoteNoteCallouts, drawNets, fitBubbles, fitSymbols, fitEquipment, labelLeaders, joinDrawnPipes, nozzleLabels, tagsFromText, linkByNets, netAgreement, netEvidence, placeOrphans } from "./vectorlayer.ts";
 import { linkInstruments } from "./instlinks.ts";
 import { writeDrawingXml } from "./xml.ts";
 
@@ -76,6 +76,8 @@ export async function connect(ctx: RunContext) {
   // equipment boxes to their drawn outline, instrument boxes to their drawn circle first, so lines leaving a bubble reach it
   const outlined = fitEquipment(ctx, model, pages);
   if (outlined.length) ctx.log("connect", `vector layer: ${outlined.length} equipment boxes set to their drawn outline: ${outlined.join("; ")}`);
+  const noteCallouts = demoteNoteCallouts(model);
+  if (noteCallouts.length) ctx.log("connect", `vector layer: ${noteCallouts.length} note callouts demoted from off-page connectors: ${noteCallouts.join(", ")}`);
   const moved = labelLeaders(ctx, model, pages);
   if (moved.length) ctx.log("connect", `vector layer: ${moved.length} tags read on their label moved along the leader to the symbol: ${moved.join("; ")}`);
   const tagged = tagsFromText(ctx, model, pages);
@@ -304,6 +306,8 @@ Tasks:
       model.comments.push(`vector layer: pipes added from the drawn lines (no traced run): ${joined.join("; ")}`);
     }
     const links = linkByNets(model, netsByPage);
+    // reopen any note callouts that net repair reattached as OPC ends
+    demoteNoteCallouts(model);
     const agree = netAgreement(model, netsByPage);
     if (ends.length) ctx.log("connect", `vector layer closed ${ends.length} open run ends: ${ends.join("; ")}`);
     if (strays.length) {
