@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import type { DrawingModel, Endpoint, Item, Line } from "../types.ts";
 import type { RunContext } from "./context.ts";
 import { esc } from "./xml.ts";
@@ -549,12 +550,20 @@ export function selfCheck(xml: string) {
   return errs;
 }
 
-export function dexpi(ctx: RunContext) {
+export async function dexpi(ctx: RunContext) {
   const model = ctx.bag.model as DrawingModel;
   const { xml, svg, warnings, stats } = buildDexpi(model, ctx.state.project, `0.1 (source: ${model.document})`, pageRouters(ctx, model));
   ctx.writeText(`${ctx.state.project}.dexpi.xml`, xml);
   ctx.writeText(`${ctx.state.project}.dexpi.svg`, svg);
   ctx.writeJSON("dexpi_report.json", { stats, warnings });
+  try {
+    // Thicker strokes so the whole-sheet preview stays readable when scaled to a few thousand px.
+    const preview = svg.replace(/stroke-width="([\d.]+)"/g, (_m, w) => `stroke-width="${Math.max(Number(w) * 4, 1.2).toFixed(2)}"`);
+    const png = await sharp(Buffer.from(preview)).resize({ width: 2400, withoutEnlargement: false }).png().toBuffer();
+    ctx.writeText(`${ctx.state.project}.dexpi.preview.png`, png);
+  } catch (e) {
+    ctx.log("dexpi", `preview PNG skipped: ${(e as Error).message}`);
+  }
   const errors = warnings.filter((w) => w.startsWith("ERROR"));
   ctx.log("dexpi", `DEXPI 2.0.1 written: ${Object.entries(stats).map(([k, v]) => `${k} ${v}`).join(", ")}; ${errors.length} errors, ${warnings.length - errors.length} warnings`);
   if (errors.length) throw new Error(`DEXPI self-check failed: ${errors.slice(0, 3).join("; ")}`);

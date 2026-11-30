@@ -811,7 +811,9 @@ export function diagramSvg(d: ReturnType<typeof buildDiagram>) {
   };
   d.groups.forEach((g) => walk(g));
   const defs = [...d.usedShapes].map((s) => `<g id="${s}">${shapeSvg(L.symbols[s].xml)}</g>`).join("\n");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${d.W.toFixed(1)} ${d.H.toFixed(1)}" width="${d.W.toFixed(1)}mm" height="${d.H.toFixed(1)}mm" font-family="Arial, sans-serif">
+  // Unitless width/height (not mm): browsers treat mm as a huge intrinsic size (~1 m wide for an A0
+  // sheet), so opening the SVG or using it as <img> looks almost blank. viewBox keeps the mm geometry.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${d.W.toFixed(1)} ${d.H.toFixed(1)}" width="${d.W.toFixed(1)}" height="${d.H.toFixed(1)}" font-family="Arial, sans-serif">
 <rect width="100%" height="100%" fill="#fff"/>
 <defs>
 ${defs}
@@ -820,3 +822,4 @@ ${body.join("\n")}
 </svg>
 `;
 }
+

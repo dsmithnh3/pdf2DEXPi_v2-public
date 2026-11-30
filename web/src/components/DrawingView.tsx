@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type DrawingModel } from "../api";
 import type { Item } from "../../../server/types";
 
@@ -17,6 +17,8 @@ export default function DrawingView({ project, model }: { project: string; model
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Item | null>(null);
   const [zoom, setZoom] = useState(1);
+  const scroller = useRef<HTMLDivElement>(null);
+  const keepCenter = useRef<{ fx: number; fy: number } | null>(null);
   const p = model.pages.find((x) => x.n === page) ?? model.pages[0];
   const [W, H] = p.px;
 
@@ -28,6 +30,30 @@ export default function DrawingView({ project, model }: { project: string; model
     [model, p.n, on, q],
   );
   const lineOf = (id: string) => model.lines.find((l) => l.components.includes(id));
+
+  const zoomBy = (factor: number) => {
+    const el = scroller.current;
+    if (el && el.scrollWidth > el.clientWidth) {
+      keepCenter.current = {
+        fx: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+        fy: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+      };
+    } else if (el) {
+      keepCenter.current = { fx: 0.5, fy: 0.5 };
+    }
+    setZoom((z) => Math.min(6, Math.max(1, z * factor)));
+  };
+
+  useEffect(() => {
+    const el = scroller.current;
+    const c = keepCenter.current;
+    if (!el || !c) return;
+    keepCenter.current = null;
+    requestAnimationFrame(() => {
+      el.scrollLeft = c.fx * el.scrollWidth - el.clientWidth / 2;
+      el.scrollTop = c.fy * el.scrollHeight - el.clientHeight / 2;
+    });
+  }, [zoom]);
 
   return (
     <div className="drawing">
@@ -49,13 +75,13 @@ export default function DrawingView({ project, model }: { project: string; model
         ))}
         <input className="search" placeholder="Search tag…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="row">
-          <button onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
+          <button onClick={() => zoomBy(1 / 1.5)}>−</button>
           <span className="small muted">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => setZoom((z) => Math.min(6, z * 1.5))}>+</button>
+          <button onClick={() => zoomBy(1.5)}>+</button>
         </span>
       </div>
       <div className="drawing-body">
-        <div className="canvas-scroll">
+        <div className="canvas-scroll" ref={scroller}>
           <div className="canvas" style={{ width: `${zoom * 100}%`, aspectRatio: `${W} / ${H}` }}>
             <img src={api.fileUrl(project, `pages/page-${p.n}.preview.jpg`)} alt={`page ${p.n}`} />
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">

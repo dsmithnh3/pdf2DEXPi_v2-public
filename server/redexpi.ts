@@ -90,7 +90,7 @@ for (const p of projects) {
   ctx.bag.score = run.score ?? (fs.existsSync(answerFile) ? JSON.parse(fs.readFileSync(answerFile, "utf8")).confidence : undefined) ?? 0;
   try {
     tabulate(ctx);
-    dexpi(ctx);
+    await dexpi(ctx);
     report(ctx);
     const o = await writeOverlay(ctx, model);
     if (o?.vector) console.log(`${p}: overlay ${overlaySummary(o)}`);
