@@ -152,14 +152,25 @@ export default function ProjectView({ project, onChange }: { project: string; on
                 </a>{" "}
                 <span className="small muted">DEXPI 2.0.1: process model (Core/Plant) plus drawing layer (Core/Diagram) at the positions from the PDF.</span>
               </p>
-              {d.files.some((f) => f.path === `${project}.dexpi.svg`) && (
-                <figure className="dexpi-preview">
-                  <a href={api.fileUrl(project, `${project}.dexpi.svg`)} target="_blank" rel="noreferrer" title="Open at full size">
-                    <img src={api.fileUrl(project, `${project}.dexpi.svg`)} alt={`Drawing layer of ${project}.dexpi.xml`} />
-                  </a>
-                  <figcaption className="small muted">Drawing layer as stored in the DEXPI file (click to enlarge).</figcaption>
-                </figure>
-              )}
+              {(() => {
+                const previewPng = `${project}.dexpi.preview.png`;
+                const svgPath = `${project}.dexpi.svg`;
+                const preview = d.files.find((f) => f.path === previewPng) ?? d.files.find((f) => f.path === svgPath);
+                if (!preview) return null;
+                const isPng = preview.path.endsWith(".png");
+                return (
+                  <figure className="dexpi-preview">
+                    <a href={api.fileUrl(project, isPng ? svgPath : preview.path)} target="_blank" rel="noreferrer" title="Open SVG at full size">
+                      <img src={`${api.fileUrl(project, preview.path)}?v=${preview.bytes}`} alt={`Drawing layer of ${project}.dexpi.xml`} />
+                    </a>
+                    <figcaption className="small muted">
+                      {isPng
+                        ? "Drawing layer preview — CAD artwork from the PDF where available (thicker strokes for readability; click for SVG)."
+                        : "Drawing layer as stored in the DEXPI file (click to enlarge)."}
+                    </figcaption>
+                  </figure>
+                );
+              })()}
               <div className="cards">
                 {Object.entries(d.dexpi.stats).map(([k, v]) => (
                   <Stat key={k} label={k.replace(/_/g, " ")} value={v} />
@@ -195,20 +206,16 @@ export default function ProjectView({ project, onChange }: { project: string; on
           </pre>
         )}
         {tab === "Files" && (
-          <table className="data">
-            <tbody>
-              {d.files.map((f) => (
-                <tr key={f.path}>
-                  <td>
-                    <a href={api.fileUrl(project, f.path)} target="_blank" rel="noreferrer">
-                      {f.path}
-                    </a>
-                  </td>
-                  <td className="num">{(f.bytes / 1024).toFixed(1)} kB</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="files-list">
+            {d.files.map((f) => (
+              <li key={f.path}>
+                <a href={api.fileUrl(project, f.path)} target="_blank" rel="noreferrer">
+                  {f.path}
+                </a>
+                <span className="num muted">{(f.bytes / 1024).toFixed(1)} kB</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </div>

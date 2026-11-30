@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import type { DrawingModel, Endpoint, Item, Line } from "../types.ts";
 import type { RunContext } from "./context.ts";
 import { esc } from "./xml.ts";
@@ -14,6 +15,7 @@ import { DEXPI_EQUIPMENT, DEXPI_PIPING } from "./prompts.ts";
 import { obj, comps, str, mls, ref, nn, render, enumRef, type Node } from "./xmlnode.ts";
 import { buildRouter, type PageRouter } from "./router.ts";
 import { computeNets, pipeWidth } from "./vectorlayer.ts";
+import { extractArtwork, type ArtworkShape } from "./artwork.ts";
 import { buildDiagram, diagramSvg, diagramXml, type DexpiTrace, type TraceElem, type TraceLine } from "./diagram.ts";
 
 // ---------- class mapping ----------
@@ -56,14 +58,14 @@ function pipingClass(i: Item): string {
 /** Piping classes that carry no PipingComponentName/Number attributes in DEXPI 2.0. */
 const NO_COMPONENT_NAME = new Set(["BreatherValve", "FlameArrestor", "RuptureDisc", "SafetyValveOrFitting", "SpringLoadedAngleGlobeSafetyValve", "SpringLoadedGlobeSafetyValve", "PropertyBreak"]);
 
-export function buildDexpi(model: DrawingModel, project: string, origin: string, routers?: Map<number, PageRouter>) {
+export function buildDexpi(model: DrawingModel, project: string, origin: string, routers?: Map<number, PageRouter>, artwork?: Map<string, ArtworkShape>) {
   const inl = instrumentsOffRuns(model);
   const shared = shareConnectors(inl.model);
   const m = shared.notes.length ? { ...inl.model, lines: shared.lines } : inl.model;
   // a branch that cannot be written (too few connectable points) must not leave a tee with a loose n3:
   // build once, then rebuild without the tees of those branches
-  const first = buildOnce(m, project, origin, new Set(), routers);
-  const out = first.unwritten.size ? buildOnce(m, project, origin, first.unwritten, routers) : first;
+  const first = buildOnce(m, project, origin, new Set(), routers, artwork);
+  const out = first.unwritten.size ? buildOnce(m, project, origin, first.unwritten, routers, artwork) : first;
   out.warnings.unshift(...inl.notes, ...shared.notes);
   return out;
 }
@@ -190,7 +192,7 @@ function shareConnectors(model: DrawingModel): { lines: Line[]; notes: string[] 
   return { lines, notes };
 }
 
-function buildOnce(model: DrawingModel, project: string, origin: string, skipBranches: Set<string>, routers?: Map<number, PageRouter>) {
+function buildOnce(model: DrawingModel, project: string, origin: string, skipBranches: Set<string>, routers?: Map<number, PageRouter>, artwork?: Map<string, ArtworkShape>) {
   const unwritten = new Set<string>();
   const itemById = new Map(model.items.map((i) => [i.id, i]));
   const warnings: string[] = [];
@@ -503,7 +505,7 @@ function buildOnce(model: DrawingModel, project: string, origin: string, skipBra
     comps("ProcessInstrumentationFunctions", pifs),
     comps("TaggedPlantItems", equipment),
   ]));
-  const drawing = buildDiagram(model, trace, routers);
+  const drawing = buildDiagram(model, trace, routers, artwork);
   const { diagram, catalogue } = diagramXml(drawing);
   const root = obj("Core/EngineeringModel", null, nn([
     comps("ConceptualModel", [plant]),
@@ -549,12 +551,23 @@ export function selfCheck(xml: string) {
   return errs;
 }
 
-export function dexpi(ctx: RunContext) {
+export async function dexpi(ctx: RunContext) {
   const model = ctx.bag.model as DrawingModel;
-  const { xml, svg, warnings, stats } = buildDexpi(model, ctx.state.project, `0.1 (source: ${model.document})`, pageRouters(ctx, model));
+  const artwork = extractArtwork(ctx, model);
+  const { xml, svg, warnings, stats } = buildDexpi(model, ctx.state.project, `0.1 (source: ${model.document})`, pageRouters(ctx, model), artwork);
   ctx.writeText(`${ctx.state.project}.dexpi.xml`, xml);
   ctx.writeText(`${ctx.state.project}.dexpi.svg`, svg);
   ctx.writeJSON("dexpi_report.json", { stats, warnings });
+  try {
+    // Thicker strokes + larger type so the whole-sheet preview stays readable at a few thousand px.
+    const preview = svg
+      .replace(/stroke-width="([\d.]+)"/g, (_m, w) => `stroke-width="${Math.max(Number(w) * 4, 1.2).toFixed(2)}"`)
+      .replace(/font-size="([\d.]+)"/g, (_m, s) => `font-size="${Math.max(Number(s) * 3.2, 4).toFixed(2)}"`);
+    const png = await sharp(Buffer.from(preview)).resize({ width: 2400, withoutEnlargement: false }).png().toBuffer();
+    ctx.writeText(`${ctx.state.project}.dexpi.preview.png`, png);
+  } catch (e) {
+    ctx.log("dexpi", `preview PNG skipped: ${(e as Error).message}`);
+  }
   const errors = warnings.filter((w) => w.startsWith("ERROR"));
   ctx.log("dexpi", `DEXPI 2.0.1 written: ${Object.entries(stats).map(([k, v]) => `${k} ${v}`).join(", ")}; ${errors.length} errors, ${warnings.length - errors.length} warnings`);
   if (errors.length) throw new Error(`DEXPI self-check failed: ${errors.slice(0, 3).join("; ")}`);

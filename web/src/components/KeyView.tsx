@@ -40,6 +40,7 @@ export default function KeyView({ project }: { project: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const timer = useRef<number | undefined>(undefined);
+  const keepCenter = useRef<{ fx: number; fy: number } | null>(null);
 
   useEffect(() => {
     api.key(project).then(setKey).catch((e) => setErr(e.message));
@@ -78,6 +79,30 @@ export default function KeyView({ project }: { project: string }) {
 
   // reading order: rows of the sheet, left to right
   const order = useMemo(() => (key ? [...key.items].sort((a, b) => a.page - b.page || Math.floor(a.bbox[1] / 250) - Math.floor(b.bbox[1] / 250) || a.bbox[0] - b.bbox[0]) : []), [key]);
+
+  const zoomBy = (factor: number) => {
+    const el = scroller.current;
+    if (el && el.scrollWidth > el.clientWidth) {
+      keepCenter.current = {
+        fx: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+        fy: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+      };
+    } else if (el) {
+      keepCenter.current = { fx: 0.5, fy: 0.5 };
+    }
+    setZoom((z) => Math.min(8, Math.max(1, z * factor)));
+  };
+
+  useEffect(() => {
+    const el = scroller.current;
+    const c = keepCenter.current;
+    if (!el || !c) return;
+    keepCenter.current = null;
+    requestAnimationFrame(() => {
+      el.scrollLeft = c.fx * el.scrollWidth - el.clientWidth / 2;
+      el.scrollTop = c.fy * el.scrollHeight - el.clientHeight / 2;
+    });
+  }, [zoom]);
 
   const focus = useCallback(
     (k: KeyItem) => {
@@ -206,9 +231,9 @@ export default function KeyView({ project }: { project: string }) {
         </select>
         <input className="search" placeholder="Search tag…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="row">
-          <button onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
+          <button onClick={() => zoomBy(1 / 1.5)}>−</button>
           <span className="small muted">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => setZoom((z) => Math.min(8, z * 1.5))}>+</button>
+          <button onClick={() => zoomBy(1.5)}>+</button>
         </span>
       </div>
       <div className="toolbar row wrap">
