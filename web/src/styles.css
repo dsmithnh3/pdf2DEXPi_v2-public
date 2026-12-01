@@ -179,15 +179,54 @@ pre.log { background: var(--panel); border: 1px solid var(--border); border-radi
 
 .pill-mode { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 3px 8px; }
 
-.graphview { display: flex; flex-direction: column; gap: 8px; }
-.graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
-.graph-canvas { width: 100%; height: auto; max-height: min(70vh, 560px); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
-.graph-canvas .edge { stroke: var(--border); stroke-width: 1; }
-.graph-canvas .edge.onpath { stroke: var(--accent); stroke-width: 2.2; }
+.graphview { display: flex; flex-direction: column; gap: 10px; }
+.graph-toolbar { display: flex; flex-direction: column; gap: 8px; }
+.graph-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.graph-field select { min-width: 140px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+.graph-stats { white-space: nowrap; }
+.graph-trace-bar { align-items: center; }
+.path-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; }
+.path-crumb { border: none; background: none; padding: 0; color: var(--accent); font-size: 12.5px; cursor: pointer; }
+.path-crumb:hover { text-decoration: underline; }
+.graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; min-height: 0; }
+.graph-canvas-wrap { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: hidden; min-height: min(72vh, 640px); }
+.graph-canvas-tools { position: absolute; z-index: 2; top: 8px; left: 8px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.graph-canvas-scroll {
+  width: 100%; height: min(72vh, 640px); overflow: hidden; cursor: grab; touch-action: none;
+  overscroll-behavior: contain;
+}
+.graph-canvas-scroll:active { cursor: grabbing; }
+.graph-canvas { display: block; background: transparent; }
+.graph-canvas .edge { stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1.2; }
+.graph-canvas .edge.signal { stroke-dasharray: 4 3; stroke: var(--instr); }
+.graph-canvas .edge.onpath { stroke: #c45c26; stroke-width: 3.4; opacity: 1; }
+.graph-canvas .edge.faded { opacity: 0.08; }
 .graph-canvas .gnode { cursor: pointer; }
-.graph-canvas .gnode.sel circle, .graph-canvas .gnode.onpath circle { stroke: var(--text); stroke-width: 1.5; }
-.graph-canvas .glabel { font-size: 9px; fill: var(--text); pointer-events: none; }
-.nodelist { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.graph-canvas .gnode.faded { opacity: 0.12; }
+.graph-canvas .gnode.sel :is(circle, rect, polygon) { stroke: var(--text); stroke-width: 2; }
+.graph-canvas .gnode.onpath :is(circle, rect, polygon) {
+  stroke: #c45c26;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, #c45c26 55%, transparent));
+}
+.graph-canvas .gnode.onpath .glabel { fill: #c45c26; font-weight: 600; }
+.graph-canvas .glabel {
+  font-size: 11px;
+  fill: var(--text);
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.graph-minimap {
+  position: absolute; right: 10px; bottom: 10px; width: 148px; height: 108px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--border); border-radius: 6px; pointer-events: none;
+}
+.graph-minimap .mm-view { fill: none; stroke: var(--accent); stroke-width: 18; opacity: 0.45; }
+.graph-inspector h5 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.nodelist { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow: auto; }
 .nodelist li { padding: 4px 6px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px; }
 .nodelist li:hover, .nodelist li.sel { background: var(--accent-soft); }
 .nodelist li.onpath { border-left: 3px solid var(--accent); }
