@@ -84,7 +84,7 @@ export default function App() {
               <p className="muted">
                 Start a run on the left from a PDF in <code>input/</code>, or upload a new drawing. The pipeline reads the drawing in tiles with Claude,
                 checks the result, traces the piping, and writes per project to <code>output/&lt;project&gt;/</code>: DEXPI XML, CSV tables,
-                a SQLite database, and the answer in the fixed playbook shape.
+                a SQLite database, exact sheet underlay, plant graph, and the answer in the fixed playbook shape.
               </p>
             </div>
           )}

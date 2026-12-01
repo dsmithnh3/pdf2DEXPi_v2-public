@@ -28,7 +28,7 @@ export const STAGES = [
   { id: "verify", label: "Audit the merge against the drawing", produces: ["drawing.verified_xml", "drawing.score"] },
   { id: "connect", label: "Trace lines & connectivity", produces: ["drawing.lines", "drawing.signals"] },
   { id: "tabulate", label: "Land tables & databases", produces: ["drawing.tables", "pid.sqlite"] },
-  { id: "dexpi", label: "Generate DEXPI model + drawing", produces: ["drawing.dexpi.xml", "drawing.dexpi.svg"] },
+  { id: "dexpi", label: "Generate DEXPI + sheet + graph", produces: ["drawing.dexpi.xml", "drawing.dexpi.svg", "visual_package", "graph"] },
   { id: "report", label: "Report the declared answer", produces: ["drawing.answer"] },
 ] as const;
 

@@ -30,7 +30,7 @@ Productie-build: `npm run build && npm start` → <http://localhost:5175>.
 | vector (in digitize/connect) | uit een CAD-PDF de exacte lijnen en (waar aanwezig) de echte tekst halen (`pdftocairo -svg`, `pdftotext -bbox`); lijnen samenvoegen tot *netten*, geknipt bij elk symbool, met herkende stippellijnen en overbrugde onderbrekingen (kruisingen, lijnlabels, stroompijlen). Echte PDF-woorden vervangen OCR. Bij een scan doet deze laag niets | `work/nets_p*.json`, `work/nets_p*.png` |
 | connect | leidingen volgen (van/naar, componenten in stroomvolgorde, aftakkingen) en instrumentkoppelingen | `drawing.model.json` |
 | tabulate | tabellen equipment, instruments, valves, piping_components, off_page_connectors, lines, line_components, signals (met `basis` en `via`), signal_lines, unresolved | `tables/*.csv`, `database/pid.sqlite`, `output/_catalog.sqlite` |
-| dexpi | DEXPI 2.0.1 (Core/Plant + Core/Diagram-tekeninglaag): apparatuur met nozzles, PipingNetworkSystems/Segments/Pipes met PipeTees, off-page connectors, instrumentfuncties, lussen, actuating systems; zelfcontrole op ids en referenties | `<project>.dexpi.xml`, `<project>.dexpi.svg`, `dexpi_report.json` |
+| dexpi | DEXPI 2.0.1 (Core/Plant + lightweight Core/Diagram) plus dual package: exact sheet SVG underlay + hotspots, and plant graph (complete/process/conceptual + GraphML) | `<project>.dexpi.xml`, `<project>.dexpi.svg`, `pages/page-N.sheet.svg`, `visual_package.json`, `hotspots.json`, `graph/*`, `dexpi_report.json` |
 | report | antwoord in de vaste vorm van de playbook + leesbaar rapport | `drawing.answer.json`, `report.md` |
 
 `output/_catalog.sqlite` bevat dezelfde tabellen voor alle projecten, met een kolom `project`.
@@ -76,7 +76,8 @@ Het model leest dezelfde tekening niet twee keer precies hetzelfde. Daarom wordt
 ## Grenzen
 
 - Het resultaat is een digitalisering voor early engineering, geen ontwerpvrijgave. Controleer altijd tegen de bron-PDF; de tab *Tekening* legt elk gelezen item als kader over het blad.
-- De DEXPI-export bevat het procesmodel én een tekeninglaag (`Core/Diagram`): elk symbool staat op zijn plek uit de PDF, leidingen zijn orthogonaal getrokken tussen de knooppunten (hoogstens één knik). Het leidingverloop volgt dus niet exact de bron. Een SVG-voorbeeld (`<project>.dexpi.svg`) staat op het DEXPI-tabblad.
+- **Dual package (exact sheet + intelligence).** The human-facing **Sheet** tab shows the exact PDF page as SVG underlay (`pages/page-N.sheet.svg`) with selectable model hotspots. The **Model** tab shows the reconstructed DEXPI `Core/Diagram` (exporter/QA approximation — not pixel-exact). **Graph** exports topology for tracing/MTO/AI (`graph/complete.json`, `graph/plant.graphml`); **Chat** answers plant questions with sheet citations. DEXPI XML keeps Core/Plant plus a lightweight Diagram for CAE importers.
+- De DEXPI-export bevat het procesmodel én een tekeninglaag (`Core/Diagram`): elk symbool staat op zijn plek uit de PDF, leidingen zijn orthogonaal getrokken tussen de knooppunten (hoogstens één knik). Het leidingverloop volgt dus niet exact de bron — daarvoor is de sheet underlay.
 - Symbolen komen uit `reference/dexpi_symbols_2.0.1.json`: de DEXPI 2.0.1-referentiesymbolen (© DEXPI e.V., CC BY 4.0) plus de FlowBite-symbolen, overgenomen uit `FlowBite_DEXPI_v1` (daar niets aangepast).
 - **A/B-check na een codewijziging: `npm run ab`.** Meet alle projecten twee keer, met de code in de werkmap en met de code van een git-commit (standaard `HEAD`). Beide doen dat op dezelfde opgeslagen runs, in het geheugen, zonder iets weg te schrijven en zonder model-calls (ca. 30 s).
   - De tabel toont per project *op de PDF*, *leiding gevolgd*, *signaal*, Δfit, gerouteerde paren en `no-path`.
