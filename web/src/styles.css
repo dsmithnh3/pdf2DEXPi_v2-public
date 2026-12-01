@@ -179,57 +179,95 @@ pre.log { background: var(--panel); border: 1px solid var(--border); border-radi
 
 .pill-mode { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 3px 8px; }
 
-.graphview { display: flex; flex-direction: column; gap: 10px; }
-.graph-toolbar { display: flex; flex-direction: column; gap: 8px; }
-.graph-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-.graph-field select { min-width: 140px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
-.graph-stats { white-space: nowrap; }
-.graph-trace-bar { align-items: center; }
-.path-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; }
-.path-crumb { border: none; background: none; padding: 0; color: var(--accent); font-size: 12.5px; cursor: pointer; }
-.path-crumb:hover { text-decoration: underline; }
-.graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; min-height: 0; }
-.graph-canvas-wrap { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: hidden; min-height: min(72vh, 640px); }
-.graph-canvas-tools { position: absolute; z-index: 2; top: 8px; left: 8px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
-.graph-canvas-scroll {
-  width: 100%; height: min(72vh, 640px); overflow: hidden; cursor: grab; touch-action: none;
-  overscroll-behavior: contain;
+/* —— Graph workbench (system / explore / path) —— */
+.g2 { display: flex; flex-direction: column; gap: 12px; }
+.g2-header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.g2-title { margin: 0 0 2px; font-size: 18px; }
+.g2-modes { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 3px; }
+.g2-modes button { border: none; background: transparent; border-radius: 6px; padding: 6px 12px; font-weight: 500; }
+.g2-modes button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.g2-trace { padding: 10px 12px; }
+.g2-body { display: grid; grid-template-columns: 220px minmax(0, 1fr) 250px; gap: 12px; align-items: start; }
+.g2-catalog, .g2-main, .g2-detail { padding: 12px; min-height: 420px; position: sticky; top: 12px; }
+.g2-catalog-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: min(62vh, 560px); overflow: auto; }
+.g2-catalog-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 6px; border-bottom: 1px solid var(--border); cursor: pointer; border-radius: 6px; }
+.g2-catalog-list li:hover, .g2-catalog-list li.sel { background: var(--accent-soft); }
+.g2-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; }
+.g2-main-bar { margin-bottom: 8px; }
+.g2-section-title { margin: 0; font-size: 15px; }
+.g2-empty { padding: 28px 12px; text-align: center; }
+.g2-empty h4 { margin: 0 0 6px; }
+.g2-detail-head h4 { margin: 6px 0 2px; font-size: 18px; }
+.g2-kind { display: inline-block; color: #fff; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; }
+.g2-dl { margin: 8px 0; }
+.g2-dl dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.g2-dl dd { margin: 0 0 6px; word-break: break-word; }
+.g2-h5 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.g2-nbr { list-style: none; margin: 0; padding: 0; max-height: 36vh; overflow: auto; }
+.g2-nbr li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.g2-nbr li:hover { color: var(--accent); }
+
+.g2-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.g2-board-opc { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.g2-board-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 12px; border-radius: 10px; border: 1.5px solid var(--border);
+  background: var(--bg); text-align: left; min-height: 78px;
 }
-.graph-canvas-scroll:active { cursor: grabbing; }
-.graph-canvas { display: block; background: transparent; }
-.graph-canvas .edge { stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1.2; }
-.graph-canvas .edge.signal { stroke-dasharray: 4 3; stroke: var(--instr); }
-.graph-canvas .edge.onpath { stroke: #c45c26; stroke-width: 3.4; opacity: 1; }
-.graph-canvas .edge.faded { opacity: 0.08; }
-.graph-canvas .gnode { cursor: pointer; }
-.graph-canvas .gnode.faded { opacity: 0.12; }
-.graph-canvas .gnode.sel :is(circle, rect, polygon) { stroke: var(--text); stroke-width: 2; }
-.graph-canvas .gnode.onpath :is(circle, rect, polygon) {
-  stroke: #c45c26;
-  stroke-width: 2.4;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, #c45c26 55%, transparent));
+.g2-board-card:hover { border-color: var(--accent); }
+.g2-board-card.sel { border-color: var(--accent); background: var(--accent-soft); }
+.g2-board-card.onpath { border-color: #c45c26; box-shadow: inset 0 0 0 1px #c45c26; }
+.g2-board-card.kind-equipment { border-color: color-mix(in srgb, var(--eq) 55%, var(--border)); }
+.g2-board-card.kind-off_page { border-style: dashed; }
+.g2-board-card strong { font-size: 15px; }
+
+.g2-link-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.g2-link-table th, .g2-link-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.g2-link-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--panel); }
+.g2-link-table tr.onpath td { background: color-mix(in srgb, #c45c26 12%, transparent); }
+.g2-line-cell { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--accent); }
+
+.g2-focus-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; margin-bottom: 12px;
+  border-radius: 12px; border: 2px solid var(--accent); background: var(--accent-soft); max-width: 280px;
 }
-.graph-canvas .gnode.onpath .glabel { fill: #c45c26; font-weight: 600; }
-.graph-canvas .glabel {
-  font-size: 11px;
-  fill: var(--text);
-  pointer-events: none;
-  paint-order: stroke;
-  stroke: var(--panel);
-  stroke-width: 3px;
-  stroke-linejoin: round;
+.g2-focus-card strong { font-size: 20px; }
+.g2-conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.g2-conn-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--bg); text-align: left;
 }
-.graph-minimap {
-  position: absolute; right: 10px; bottom: 10px; width: 148px; height: 108px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border: 1px solid var(--border); border-radius: 6px; pointer-events: none;
+.g2-conn-list li.sel .g2-conn-row, .g2-conn-row:hover { border-color: var(--accent); background: var(--accent-soft); }
+.g2-conn-via {
+  flex: none; min-width: 88px; max-width: 140px; padding: 3px 8px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
+  color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.graph-minimap .mm-view { fill: none; stroke: var(--accent); stroke-width: 18; opacity: 0.45; }
-.graph-inspector h5 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.g2-conn-arrow { color: var(--muted); }
+.g2-conn-to { min-width: 0; }
+
+.g2-path-strip { list-style: none; margin: 16px 0 0; padding: 16px; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+.g2-path-step { display: flex; align-items: center; flex: none; }
+.g2-path-via { display: flex; align-items: center; gap: 2px; min-width: 40px; padding: 0 6px; }
+.g2-path-line { flex: 1; height: 3px; background: #c45c26; min-width: 12px; }
+.g2-path-arrow { color: #c45c26; font-weight: 700; }
+.g2-path-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  min-width: 150px; min-height: 92px; padding: 16px 18px; border-radius: 12px;
+  border: 2px solid var(--border); background: var(--panel); text-align: left;
+}
+.g2-path-card.sel, .g2-path-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.g2-path-card.kind-equipment { border-color: var(--eq); }
+.g2-path-card.kind-off_page { border-color: var(--opc); }
+.g2-path-card.kind-valve { border-color: var(--valve); }
+.g2-path-card.is-line { border-color: var(--muted); background: color-mix(in srgb, var(--muted) 8%, var(--panel)); min-width: 110px; }
+.g2-path-kind { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.g2-path-tag { font-size: 16px; font-weight: 700; }
+
 .nodelist { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow: auto; }
 .nodelist li { padding: 4px 6px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px; }
 .nodelist li:hover, .nodelist li.sel { background: var(--accent-soft); }
-.nodelist li.onpath { border-left: 3px solid var(--accent); }
 
 .chatview { display: flex; flex-direction: column; gap: 10px; max-width: 52rem; }
 .chat-input { flex: 1; min-width: 220px; width: auto !important; }
@@ -237,8 +275,10 @@ pre.log { background: var(--panel); border: 1px solid var(--border); border-radi
 .chat-card { padding: 12px; }
 .chat-answer { margin: 6px 0 10px; white-space: pre-wrap; font: inherit; background: transparent; border: none; padding: 0; }
 
-@media (max-width: 900px) {
-  .graph-layout { grid-template-columns: 1fr; }
+@media (max-width: 1100px) {
+  .g2-body { grid-template-columns: 1fr; }
+  .g2-catalog { max-height: 220px; min-height: 0; }
+  .g2-catalog-list { max-height: 160px; }
 }
 
 /* answer-key review */
