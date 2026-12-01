@@ -15,6 +15,7 @@ import { verify } from "./verify.ts";
 import { connect } from "./connect.ts";
 import { tabulate } from "./tabulate.ts";
 import { buildDexpi, dexpi, pageRouters } from "./dexpi.ts";
+import { writeGraphPackage } from "./graph.ts";
 import { report } from "./report.ts";
 import { checkCounts, readKey } from "./answerkey.ts";
 import type { DrawingModel } from "../types.ts";
@@ -109,6 +110,8 @@ async function execute(ctx: RunContext, sourcePdf: string) {
     try {
       const o = await writeOverlay(ctx, ctx.bag.model as DrawingModel);
       if (o?.vector) ctx.log("run", `overlay: ${overlaySummary(o)}`);
+      // refresh graph package with overlay confidence once the score exists
+      if (o) writeGraphPackage(ctx, ctx.bag.model as DrawingModel, o);
     } catch (e) {
       ctx.log("run", `overlay skipped: ${(e as Error).message}`);
     }
@@ -262,6 +265,7 @@ async function executeCorrection(ctx: RunContext, base: number, before: { fit: n
   try {
     const o = await writeOverlay(ctx, model);
     if (o?.vector) ctx.log("run", `overlay: ${overlaySummary(o)}`);
+    if (o) writeGraphPackage(ctx, model, o);
   } catch (e) {
     ctx.log("run", `overlay skipped: ${(e as Error).message}`);
   }

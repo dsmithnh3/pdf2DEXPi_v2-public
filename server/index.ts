@@ -10,6 +10,8 @@ import { activeRuns, projectName, startCorrection, startRun } from "./pipeline/r
 import { correctionIssues } from "./pipeline/correct.ts";
 import { RUNS_DIR, activateRun, listRuns, rerunGuidance } from "./pipeline/runs.ts";
 import { catalogFromProject } from "./pipeline/tabulate.ts";
+import { loadGraph, resolveNodeId, shortestPath, neighbors, type GraphLevel } from "./pipeline/graph.ts";
+import { answerPlantQuestion } from "./pipeline/graphchat.ts";
 
 fs.mkdirSync(INPUT_DIR, { recursive: true });
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
@@ -152,6 +154,70 @@ app.post("/api/projects/:p/runs/:n/activate", (req, res) => {
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
   }
+});
+
+/** Plant graph (complete | process | conceptual). */
+app.get("/api/projects/:p/graph", (req, res) => {
+  const dir = projectDir(req.params.p);
+  const level = (String(req.query.level ?? "complete") as GraphLevel);
+  const g = loadGraph(dir, ["complete", "process", "conceptual"].includes(level) ? level : "complete");
+  if (!g) return void res.status(404).json({ error: "no graph yet — re-run DEXPI / redexpi" });
+  res.json(g);
+});
+
+/** Shortest path between two tags/ids (traversable edges only). */
+app.get("/api/projects/:p/graph/path", (req, res) => {
+  const dir = projectDir(req.params.p);
+  const level = (String(req.query.level ?? "complete") as GraphLevel);
+  const g = loadGraph(dir, ["complete", "process", "conceptual"].includes(level) ? level : "complete");
+  if (!g) return void res.status(404).json({ error: "no graph yet" });
+  const fromRaw = String(req.query.from ?? "");
+  const toRaw = String(req.query.to ?? "");
+  const from = resolveNodeId(g, fromRaw);
+  const to = resolveNodeId(g, toRaw);
+  if (!from || !to) return void res.status(404).json({ error: `could not resolve ${!from ? fromRaw : toRaw}` });
+  const pathIds = shortestPath(g, from, to);
+  if (!pathIds) return void res.json({ from, to, path: null, hops: [], nodes: [] });
+  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  const nodes = pathIds.map((id) => byId.get(id)!).filter(Boolean);
+  res.json({
+    from,
+    to,
+    path: pathIds,
+    hops: pathIds.length - 1,
+    nodes,
+    labels: nodes.map((n) => n.label),
+  });
+});
+
+/** Neighborhood around a node (for focus+context). */
+app.get("/api/projects/:p/graph/neighbors", (req, res) => {
+  const dir = projectDir(req.params.p);
+  const level = (String(req.query.level ?? "complete") as GraphLevel);
+  const g = loadGraph(dir, ["complete", "process", "conceptual"].includes(level) ? level : "complete");
+  if (!g) return void res.status(404).json({ error: "no graph yet" });
+  const id = resolveNodeId(g, String(req.query.id ?? ""));
+  if (!id) return void res.status(404).json({ error: "node not found" });
+  const depth = Math.min(3, Math.max(1, Number(req.query.depth ?? 1) || 1));
+  res.json({ id, ...neighbors(g, id, depth) });
+});
+
+/** GraphRAG-style Q&A over the plant graph (deterministic; cites sheet hotspots). */
+app.post("/api/projects/:p/chat", (req, res) => {
+  const dir = projectDir(req.params.p);
+  const model = readJSON<DrawingModel>(path.join(dir, "drawing.model.json"));
+  const g = loadGraph(dir, "complete") ?? loadGraph(dir, "process");
+  if (!model || !g) return void res.status(404).json({ error: "no model or graph yet" });
+  const question = String(req.body?.question ?? "").slice(0, 2000);
+  res.json(answerPlantQuestion(g, model, question));
+});
+
+/** Visual package manifest (sheet underlays + hotspots). */
+app.get("/api/projects/:p/visual", (req, res) => {
+  const dir = projectDir(req.params.p);
+  const pkg = readJSON(path.join(dir, "visual_package.json"));
+  if (!pkg) return void res.status(404).json({ error: "no visual package yet" });
+  res.json(pkg);
 });
 
 /** Read-only SQL against a project's database (SELECT only). */

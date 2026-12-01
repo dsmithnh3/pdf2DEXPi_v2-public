@@ -1,24 +1,28 @@
 import { useEffect, useState } from "react";
-import { api, type ProjectDetail, type RunState } from "../api";
+import { api, type ChatCitation, type ProjectDetail, type RunState } from "../api";
 import { StatusDot } from "../App";
 import PipelineGraph from "./PipelineGraph";
-import DrawingView from "./DrawingView";
+import SheetView from "./SheetView";
+import ModelDiagramView from "./ModelDiagramView";
+import GraphView from "./GraphView";
+import ChatView from "./ChatView";
 import TablesView from "./TablesView";
 import KeyView from "./KeyView";
 import OverlayView from "./OverlayView";
 import RunsView from "./RunsView";
 
-const TABS = ["Drawing", "Tables", "Open points", "DEXPI", "Overlay", "Runs", "Key", "Log", "Files"] as const;
+const TABS = ["Sheet", "Model", "Graph", "Tables", "Chat", "Open points", "Overlay", "Runs", "Key", "Log", "Files"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ProjectView({ project, onChange }: { project: string; onChange: () => void }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [live, setLive] = useState<RunState | null>(null);
-  const [tab, setTab] = useState<Tab>("Drawing");
+  const [tab, setTab] = useState<Tab>("Sheet");
   const [err, setErr] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const load = () => api.project(project).then(setD).catch((e) => setErr(e.message));
-  const [watch, setWatch] = useState(0); // a new run started here: follow its live stream
+  const [watch, setWatch] = useState(0);
 
   useEffect(() => {
     load();
@@ -43,7 +47,6 @@ export default function ProjectView({ project, onChange }: { project: string; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, watch]);
 
-  // a run started elsewhere (CLI) has no live stream here: poll while it is running
   const runningElsewhere = !live && d?.run?.status === "running";
   useEffect(() => {
     if (!runningElsewhere) return;
@@ -51,6 +54,11 @@ export default function ProjectView({ project, onChange }: { project: string; on
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningElsewhere]);
+
+  const citeToSheet = (c: ChatCitation) => {
+    setSelectedId(c.id);
+    setTab("Sheet");
+  };
 
   if (err) return <div className="empty">{err}</div>;
   if (!d) return <div className="empty muted">Loading…</div>;
@@ -132,8 +140,16 @@ export default function ProjectView({ project, onChange }: { project: string; on
       </nav>
 
       <section className="tabbody">
-        {tab === "Drawing" && (d.model ? <DrawingView project={project} model={d.model} /> : <p className="muted">No items read yet.</p>)}
+        {tab === "Sheet" &&
+          (d.model ? (
+            <SheetView project={project} model={d.model} selectedId={selectedId} onSelectId={setSelectedId} />
+          ) : (
+            <p className="muted">No items read yet.</p>
+          ))}
+        {tab === "Model" && <ModelDiagramView project={project} detail={d} />}
+        {tab === "Graph" && <GraphView project={project} selectedId={selectedId} onSelectId={setSelectedId} />}
         {tab === "Tables" && <TablesView project={project} ready={Boolean(d.files.find((f) => f.path.endsWith("pid.sqlite")))} />}
+        {tab === "Chat" && <ChatView project={project} onCite={citeToSheet} />}
         {tab === "Open points" && (
           <ul className="issues">
             {(a?.unresolved ?? d.model?.ambiguities ?? []).map((u, k) => (
@@ -143,49 +159,6 @@ export default function ProjectView({ project, onChange }: { project: string; on
             ))}
           </ul>
         )}
-        {tab === "DEXPI" &&
-          (d.dexpi ? (
-            <div>
-              <p>
-                <a className="button" href={api.fileUrl(project, `${project}.dexpi.xml`)} download>
-                  Download {project}.dexpi.xml
-                </a>{" "}
-                <span className="small muted">DEXPI 2.0.1: process model (Core/Plant) plus drawing layer (Core/Diagram) at the positions from the PDF.</span>
-              </p>
-              {(() => {
-                const previewPng = `${project}.dexpi.preview.png`;
-                const svgPath = `${project}.dexpi.svg`;
-                const preview = d.files.find((f) => f.path === previewPng) ?? d.files.find((f) => f.path === svgPath);
-                if (!preview) return null;
-                const isPng = preview.path.endsWith(".png");
-                return (
-                  <figure className="dexpi-preview">
-                    <a href={api.fileUrl(project, isPng ? svgPath : preview.path)} target="_blank" rel="noreferrer" title="Open SVG at full size">
-                      <img src={`${api.fileUrl(project, preview.path)}?v=${preview.bytes}`} alt={`Drawing layer of ${project}.dexpi.xml`} />
-                    </a>
-                    <figcaption className="small muted">
-                      {isPng
-                        ? "Drawing layer preview — CAD artwork from the PDF where available (thicker strokes for readability; click for SVG)."
-                        : "Drawing layer as stored in the DEXPI file (click to enlarge)."}
-                    </figcaption>
-                  </figure>
-                );
-              })()}
-              <div className="cards">
-                {Object.entries(d.dexpi.stats).map(([k, v]) => (
-                  <Stat key={k} label={k.replace(/_/g, " ")} value={v} />
-                ))}
-              </div>
-              <h4>Warnings ({d.dexpi.warnings.length})</h4>
-              <ul className="issues">
-                {d.dexpi.warnings.map((w, k) => (
-                  <li key={k}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <p className="muted">DEXPI not generated yet.</p>
-          ))}
         {tab === "Overlay" && <OverlayView project={project} overlay={d.overlay} files={d.files} />}
         {tab === "Runs" && (
           <RunsView

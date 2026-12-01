@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import sharp from "sharp";
 import type { DrawingModel, Endpoint, Item, Line } from "../types.ts";
 import type { RunContext } from "./context.ts";
@@ -17,6 +18,9 @@ import { buildRouter, type PageRouter } from "./router.ts";
 import { computeNets, pipeWidth } from "./vectorlayer.ts";
 import { extractArtwork, type ArtworkShape } from "./artwork.ts";
 import { buildDiagram, diagramSvg, diagramXml, type DexpiTrace, type TraceElem, type TraceLine } from "./diagram.ts";
+import { writeVisualPackage } from "./sheet.ts";
+import { writeGraphPackage } from "./graph.ts";
+import type { OverlayResult } from "./overlay.ts";
 
 // ---------- class mapping ----------
 const EQUIP = new Set<string>(DEXPI_EQUIPMENT);
@@ -555,9 +559,43 @@ export async function dexpi(ctx: RunContext) {
   const model = ctx.bag.model as DrawingModel;
   const artwork = extractArtwork(ctx, model);
   const { xml, svg, warnings, stats } = buildDexpi(model, ctx.state.project, `0.1 (source: ${model.document})`, pageRouters(ctx, model), artwork);
-  ctx.writeText(`${ctx.state.project}.dexpi.xml`, xml);
+
+  // Dual package: exact sheet underlay (visual) + plant/knowledge graph. Diagram SVG stays the
+  // lightweight exporter/model view — not the human-facing "looks exact" surface.
+  const visual = writeVisualPackage(ctx, model);
+  const overlay = (ctx.bag.overlay as OverlayResult | undefined) ?? readOverlay(ctx);
+  const graphs = writeGraphPackage(ctx, model, overlay);
+
+  // Point exchange consumers at the sibling exact-sheet files (DEXPI Diagram stays lightweight).
+  const sheetNote = visual.pages
+    .filter((p) => p.sheet_svg)
+    .map((p) => `page ${p.n}: ${p.sheet_svg}`)
+    .join("; ");
+  const annotatedXml = sheetNote
+    ? xml.replace(
+        /(<Data property="CreatorName">\s*<String>)([^<]*)(<\/String>)/,
+        `$1$2 — exact sheet underlay: ${sheetNote}; graph: graph/complete.json$3`,
+      )
+    : xml;
+
+  ctx.writeText(`${ctx.state.project}.dexpi.xml`, annotatedXml);
   ctx.writeText(`${ctx.state.project}.dexpi.svg`, svg);
-  ctx.writeJSON("dexpi_report.json", { stats, warnings });
+  ctx.writeJSON("dexpi_report.json", {
+    stats: {
+      ...stats,
+      graph_nodes: graphs.complete.stats.nodes,
+      graph_edges: graphs.complete.stats.edges,
+      sheet_pages: visual.pages.filter((p) => p.sheet_svg).length,
+      hotspots: visual.hotspots.length,
+    },
+    warnings,
+    packages: {
+      visual: "visual_package.json",
+      graph: "graph/package.json",
+      exchange: `${ctx.state.project}.dexpi.xml`,
+      model_diagram: `${ctx.state.project}.dexpi.svg`,
+    },
+  });
   try {
     // Thicker strokes + larger type so the whole-sheet preview stays readable at a few thousand px.
     const preview = svg
@@ -573,6 +611,16 @@ export async function dexpi(ctx: RunContext) {
   if (errors.length) throw new Error(`DEXPI self-check failed: ${errors.slice(0, 3).join("; ")}`);
   ctx.bag.dexpiWarnings = warnings;
   return stats;
+}
+
+function readOverlay(ctx: RunContext): OverlayResult | null {
+  try {
+    const f = ctx.path("overlay.json");
+    if (!fs.existsSync(f)) return null;
+    return JSON.parse(fs.readFileSync(f, "utf8")) as OverlayResult;
+  } catch {
+    return null;
+  }
 }
 
 /** Routers over the drawn pipes of each vector page (none for a scan), for the drawing layer. */

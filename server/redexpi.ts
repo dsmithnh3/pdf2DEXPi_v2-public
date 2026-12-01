@@ -11,6 +11,7 @@ import { RunContext } from "./pipeline/context.ts";
 import { overlaySummary, writeOverlay } from "./pipeline/overlay.ts";
 import { tabulate } from "./pipeline/tabulate.ts";
 import { dexpi } from "./pipeline/dexpi.ts";
+import { writeGraphPackage } from "./pipeline/graph.ts";
 import { report } from "./pipeline/report.ts";
 import { enrichInstruments } from "./pipeline/digitize.ts";
 import { linkLooseByLoop } from "./pipeline/instlinks.ts";
@@ -94,6 +95,7 @@ for (const p of projects) {
     report(ctx);
     const o = await writeOverlay(ctx, model);
     if (o?.vector) console.log(`${p}: overlay ${overlaySummary(o)}`);
+    if (o) writeGraphPackage(ctx, model, o);
   } catch (e) {
     failed++;
     console.log(`${p}: FAILED ${(e as Error).message}`);
